@@ -1,0 +1,689 @@
+import React, { useEffect, useState } from 'react';
+import {
+  AlertCircle,
+  Building2,
+  Check,
+  EyeOff,
+  IdCard,
+  Map as MapIcon,
+  MapPin,
+  PackagePlus,
+  Send,
+  ShieldAlert,
+  UploadCloud,
+  UserCheck,
+} from 'lucide-react';
+import { apiFetch, uploadImageFile } from '../api/client.ts';
+import { MapPinModal, type MapPinSelection } from '../components/MapPinModal.tsx';
+import { PortalNavbar } from '../components/PortalNavbar.tsx';
+import { useAuth } from '../context/AuthContext.tsx';
+import { useRouter } from '../context/RouterContext.tsx';
+import { DESK_LOCATIONS, ITEM_CATEGORIES, PLM_BUILDINGS, getBuildingByCodeOrName } from '../shared/domain.ts';
+import type { PublicItemDTO } from '../shared/filters.ts';
+import { maskPrintedIdName } from '../shared/masking.ts';
+
+function toLocalDateTimeInput(iso?: string): string {
+  const d = iso ? new Date(iso) : new Date();
+  if (Number.isNaN(d.getTime())) return '2026-12-07T09:30';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+export function ReportItemPage() {
+  const { user } = useAuth();
+  const { navigate, getParam } = useRouter();
+
+  const editId = getParam('edit');
+  const queryType = getParam('type') === 'found' ? 'found' : 'lost';
+  const prefillQuery = getParam('q') || '';
+
+  const [reportType, setReportType] = useState<'lost' | 'found'>(queryType);
+  const [title, setTitle] = useState(prefillQuery);
+  const [category, setCategory] = useState<string>('Electronics');
+  const [idPrintedName, setIdPrintedName] = useState('');
+  const [selectedBuildingName, setSelectedBuildingName] = useState('GUSALING VILLEGAS (GV)');
+  const [pinState, setPinState] = useState<MapPinSelection>(() => {
+    const b = getBuildingByCodeOrName('GV');
+    return {
+      building: b.code,
+      floor: '2nd Floor',
+      landmark: '2F Study Bench',
+      pinX: b.pinX,
+      pinY: b.pinY,
+      isMultiStory: b.isMultiStory,
+    };
+  });
+  const [eventAt, setEventAt] = useState(() => toLocalDateTimeInput());
+  const [description, setDescription] = useState('');
+  const [distinguishingDetails, setDistinguishingDetails] = useState('');
+  const [custody, setCustody] = useState<'with_finder' | 'surrendered'>('with_finder');
+  const [deskLocation, setDeskLocation] = useState<string>(DESK_LOCATIONS[0]);
+  const [securityQuestion, setSecurityQuestion] = useState('');
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  const [isPrivacyBlurred, setIsPrivacyBlurred] = useState(true);
+
+  const [mapModalOpen, setMapModalOpen] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [loadingEdit, setLoadingEdit] = useState(Boolean(editId));
+  const [error, setError] = useState<string | null>(null);
+  const [submittedTicket, setSubmittedTicket] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!editId) return;
+    let cancelled = false;
+    setLoadingEdit(true);
+    setError(null);
+    apiFetch<{ item: PublicItemDTO }>(`/api/items/${encodeURIComponent(editId)}`)
+      .then((res) => {
+        if (cancelled) return;
+        const it = res.item;
+        if (user && it.userId !== user.id && user.role !== 'moderator') {
+          setError('Only the report author can edit this post.');
+        } else if (
+          it.status === 'claim_approved' ||
+          it.status === 'returned' ||
+          it.status === 'closed' ||
+          it.status === 'archived'
+        ) {
+          setError('This report is currently locked or closed and cannot be edited.');
+        }
+        setReportType(it.type);
+        setTitle(it.title);
+        setCategory(it.category);
+        const b = getBuildingByCodeOrName(it.building);
+        setSelectedBuildingName(b.name);
+        setPinState({
+          building: b.code,
+          floor: it.floor,
+          landmark: it.landmark,
+          pinX: it.pinX,
+          pinY: it.pinY,
+          isMultiStory: b.isMultiStory,
+        });
+        setEventAt(toLocalDateTimeInput(it.eventAt));
+        setDescription(it.description);
+        setDistinguishingDetails(it.distinguishingDetails || '');
+        if (it.custody === 'surrendered' || it.custody === 'with_finder') {
+          setCustody(it.custody);
+        }
+        if (it.deskLocation) setDeskLocation(it.deskLocation);
+        if (it.securityQuestion) setSecurityQuestion(it.securityQuestion);
+        setPhotoUrl(it.photoUrl);
+        setIsPrivacyBlurred(it.isPrivacyBlurred);
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err instanceof Error ? err.message : 'Unable to load item for editing.');
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingEdit(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [editId, user]);
+
+  const handleBuildingSelect = (buildingName: string) => {
+    setSelectedBuildingName(buildingName);
+    const b = getBuildingByCodeOrName(buildingName);
+    setPinState((prev) => ({
+      building: b.code,
+      floor: b.isMultiStory ? prev.floor || 'Ground Floor' : null,
+      landmark: b.name,
+      pinX: b.pinX,
+      pinY: b.pinY,
+      isMultiStory: b.isMultiStory,
+    }));
+  };
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError(null);
+    setUploadingPhoto(true);
+    try {
+      const url = await uploadImageFile(file);
+      setPhotoUrl(url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not upload photo.');
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) {
+      navigate('/login');
+      return;
+    }
+    setError(null);
+    setSubmitting(true);
+    const parsedEventMs = Date.parse(eventAt);
+    const safeEventAt = Number.isNaN(parsedEventMs) ? new Date().toISOString() : new Date(parsedEventMs).toISOString();
+    try {
+      if (editId) {
+        const res = await apiFetch<{ ok: boolean; item: PublicItemDTO }>(
+          `/api/items/${encodeURIComponent(editId)}`,
+          {
+            method: 'PATCH',
+            body: JSON.stringify({
+              title: title.trim(),
+              category,
+              building: pinState.building,
+              floor: pinState.floor,
+              landmark: pinState.landmark,
+              pinX: pinState.pinX,
+              pinY: pinState.pinY,
+              eventAt: safeEventAt,
+              description: description.trim(),
+              distinguishingDetails: reportType === 'lost' ? distinguishingDetails.trim() : null,
+              custody: reportType === 'found' ? custody : null,
+              deskLocation: reportType === 'found' && custody === 'surrendered' ? deskLocation : null,
+              idPrintedName:
+                reportType === 'found' && category === 'IDs & Cards' && idPrintedName.trim()
+                  ? idPrintedName.trim()
+                  : undefined,
+              securityQuestion:
+                reportType === 'found' && custody === 'with_finder' ? securityQuestion.trim() || undefined : null,
+              photoUrl,
+              isPrivacyBlurred,
+            }),
+          }
+        );
+        setSubmittedTicket(res.item.ticketId);
+      } else {
+        const res = await apiFetch<{ ok: boolean; item: PublicItemDTO }>('/api/items', {
+          method: 'POST',
+          body: JSON.stringify({
+            type: reportType,
+            title: title.trim(),
+            category,
+            building: pinState.building,
+            floor: pinState.floor,
+            landmark: pinState.landmark,
+            pinX: pinState.pinX,
+            pinY: pinState.pinY,
+            eventAt: safeEventAt,
+            description: description.trim(),
+            distinguishingDetails: reportType === 'lost' ? distinguishingDetails.trim() : null,
+            custody: reportType === 'found' ? custody : null,
+            deskLocation: reportType === 'found' && custody === 'surrendered' ? deskLocation : null,
+            idPrintedName: reportType === 'found' && category === 'IDs & Cards' ? idPrintedName.trim() : null,
+            securityQuestion:
+              reportType === 'found' && custody === 'with_finder' ? securityQuestion.trim() : null,
+            photoUrl,
+            isPrivacyBlurred,
+          }),
+        });
+        setSubmittedTicket(res.item.ticketId);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to publish item report.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const isFound = reportType === 'found';
+  const showIdNameField = isFound && category === 'IDs & Cards';
+  const pinnedLabelText = `${getBuildingByCodeOrName(pinState.building).name}${
+    pinState.landmark ? ` (${pinState.landmark})` : ''
+  }`;
+
+  return (
+    <div className="min-h-screen flex flex-col bg-background text-on-surface font-body antialiased">
+      <PortalNavbar />
+
+      <div className="flex-1 w-full max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+        <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 font-body text-body-sm text-on-surface-muted">
+              <span>Browse</span>
+              <span>/</span>
+              <span className="text-on-surface font-medium">{editId ? 'Edit Report' : 'Report Item'}</span>
+            </nav>
+            <h1 className="font-headline text-headline-sm text-on-surface mt-0.5">
+              {editId ? 'Update Item Report' : 'Report an Item'}
+            </h1>
+          </div>
+          <button
+            type="button"
+            onClick={() => navigate('/browse')}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-outline-variant bg-surface text-on-surface hover:bg-surface-muted font-label text-label-md self-start sm:self-center"
+          >
+            Cancel
+          </button>
+        </header>
+
+        <main className="flex-1 w-full">
+          {loadingEdit ? (
+            <div className="bg-surface rounded-xl border border-outline-variant p-8 text-center font-body text-body-md text-on-surface-muted">
+              Loading report details...
+            </div>
+          ) : (
+            <form
+              onSubmit={handleSubmit}
+              className="bg-surface rounded-xl border border-outline-variant p-6 sm:p-8 space-y-6"
+            >
+              <div>
+                <h2 className="font-headline text-headline-md text-on-surface">Item report details</h2>
+                <p className="font-body text-body-md text-on-surface-muted">
+                  Provide accurate details so the PLM community can identify and return the item.
+                </p>
+              </div>
+
+              {error && (
+                <div className="px-4 py-3 rounded-lg bg-lost-container text-on-lost-container font-body text-body-sm">
+                  {error}
+                </div>
+              )}
+
+              {/* Lost or Found Selection */}
+              <div className="space-y-2">
+                <span className="font-label text-label-md text-on-surface block">Report Type</span>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label className={editId ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'}>
+                    <input
+                      type="radio"
+                      name="report_type"
+                      value="lost"
+                      disabled={Boolean(editId)}
+                      checked={reportType === 'lost'}
+                      onChange={() => setReportType('lost')}
+                      className="peer sr-only"
+                    />
+                    <div className="p-4 rounded-lg border-2 border-outline-variant peer-checked:border-lost peer-checked:bg-lost-container/40 flex items-center gap-3 transition-colors">
+                      <span className="w-10 h-10 rounded-full bg-lost-container text-on-lost-container flex items-center justify-center">
+                        <AlertCircle className="w-5 h-5" aria-hidden="true" />
+                      </span>
+                      <div>
+                        <p className="font-title text-title-md text-on-surface">I Lost an Item</p>
+                        <p className="font-body text-body-sm text-on-surface-muted">Looking for my missing belonging</p>
+                      </div>
+                    </div>
+                  </label>
+                  <label className={editId ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'}>
+                    <input
+                      type="radio"
+                      name="report_type"
+                      value="found"
+                      disabled={Boolean(editId)}
+                      checked={reportType === 'found'}
+                      onChange={() => setReportType('found')}
+                      className="peer sr-only"
+                    />
+                    <div className="p-4 rounded-lg border-2 border-outline-variant peer-checked:border-found peer-checked:bg-found-container/40 flex items-center gap-3 transition-colors">
+                      <span className="w-10 h-10 rounded-full bg-found-container text-on-found-container flex items-center justify-center">
+                        <PackagePlus className="w-5 h-5" aria-hidden="true" />
+                      </span>
+                      <div>
+                        <p className="font-title text-title-md text-on-surface">I Found an Item</p>
+                        <p className="font-body text-body-sm text-on-surface-muted">Reporting an item found on campus</p>
+                      </div>
+                    </div>
+                  </label>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <label className="flex flex-col gap-1.5">
+                  <span className="font-label text-label-md text-on-surface">Item Name</span>
+                  <input
+                    type="text"
+                    required
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder="e.g., Blue Hydro Flask 32oz"
+                    className="w-full px-3.5 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/20"
+                  />
+                </label>
+                <label className="flex flex-col gap-1.5">
+                  <span className="font-label text-label-md text-on-surface">Category</span>
+                  <select
+                    id="cat-select"
+                    value={category}
+                    onChange={(e) => {
+                      setCategory(e.target.value);
+                      if (e.target.value === 'IDs & Cards') setIsPrivacyBlurred(true);
+                    }}
+                    className="w-full px-3.5 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/20"
+                  >
+                    {ITEM_CATEGORIES.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+
+              {/* Found + IDs & Cards: Name Printed on ID (Auto-masked) */}
+              {showIdNameField && (
+                <div className="rounded-lg border border-outline-variant bg-accent-container/30 p-4 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label htmlFor="id-printed-name" className="font-label text-label-md text-on-surface flex items-center gap-1.5">
+                      <IdCard className="w-4 h-4 text-primary" aria-hidden="true" />
+                      <span>Name Printed on ID (Auto-Masked Publicly)</span>
+                    </label>
+                    <span className="px-2 py-0.5 rounded-full bg-surface border border-outline-variant font-mono text-label-sm text-primary">
+                      Public preview: <strong>{maskPrintedIdName(idPrintedName, user?.college || 'CISTM')}</strong>
+                    </span>
+                  </div>
+                  <input
+                    id="id-printed-name"
+                    type="text"
+                    value={idPrintedName}
+                    onChange={(e) => setIdPrintedName(e.target.value)}
+                    placeholder="e.g., Maria Clara Santos"
+                    className="w-full px-3.5 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/20"
+                  />
+                  <p className="font-body text-body-sm text-on-surface-muted">
+                    Full names are never shown on the public feed—only initials and college acronym appear.
+                  </p>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <label className="flex flex-col gap-1.5">
+                  <span className="font-label text-label-md text-on-surface">Location within PLM</span>
+                  <select
+                    id="loc-select"
+                    value={selectedBuildingName}
+                    onChange={(e) => handleBuildingSelect(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/20"
+                  >
+                    {PLM_BUILDINGS.map((b) => (
+                      <option key={b.code} value={b.name}>
+                        {b.selectLabel}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="flex flex-col gap-1.5">
+                  <span id="date-label" className="font-label text-label-md text-on-surface">
+                    {isFound ? 'Date & Time Found' : 'Last Seen Date & Time'}
+                  </span>
+                  <input
+                    id="date-input"
+                    type="datetime-local"
+                    value={eventAt}
+                    onChange={(e) => setEventAt(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/20"
+                  />
+                </label>
+              </div>
+
+              {/* Map Pin Modal Trigger */}
+              <div className="rounded-lg border border-outline-variant bg-surface-muted/60 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <span className="w-10 h-10 rounded-full bg-primary text-on-primary flex items-center justify-center shrink-0">
+                    <MapPin className="w-5 h-5 text-accent" aria-hidden="true" />
+                  </span>
+                  <div>
+                    <p className="font-title text-title-md text-on-surface">Exact Campus Pin</p>
+                    <p id="pinned-label" className="font-mono text-mono-sm text-primary">
+                      Pinned: {pinnedLabelText}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMapModalOpen(true)}
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded bg-surface border border-outline-variant text-primary hover:bg-primary-container font-label text-label-lg transition-colors"
+                >
+                  <MapIcon className="w-4 h-4" aria-hidden="true" />
+                  <span>Pinpoint on Map</span>
+                </button>
+              </div>
+
+              <label className="flex flex-col gap-1.5">
+                <span className="font-label text-label-md text-on-surface">Description &amp; Public Details</span>
+                <textarea
+                  rows={3}
+                  required
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Describe color, brand, room number, or general appearance..."
+                  className="w-full p-3.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/20"
+                />
+              </label>
+
+              {/* Lost-Only: Distinguishing Details */}
+              {!isFound && (
+                <div className="space-y-2">
+                  <label className="flex flex-col gap-1.5">
+                    <span className="font-label text-label-md text-on-surface">
+                      Distinguishing Details (For Finder Verification)
+                    </span>
+                    <input
+                      type="text"
+                      value={distinguishingDetails}
+                      onChange={(e) => setDistinguishingDetails(e.target.value)}
+                      placeholder="e.g., Small dent near the base, PLM CS sticker on the back, or initials under the cap"
+                      className="w-full px-3.5 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/20"
+                    />
+                    <span className="font-body text-body-sm text-on-surface-muted">
+                      Helps finders confirm they matched the exact item before messaging you.
+                    </span>
+                  </label>
+                </div>
+              )}
+
+              {/* Found-Only: Custody Toggle & Hidden Verification Question */}
+              {isFound && (
+                <div className="space-y-6">
+                  <div className="space-y-3">
+                    <span className="font-label text-label-md text-on-surface block">Item Custody</span>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <label className="cursor-pointer">
+                        <input
+                          type="radio"
+                          name="custody"
+                          value="with_finder"
+                          checked={custody === 'with_finder'}
+                          onChange={() => setCustody('with_finder')}
+                          className="peer sr-only"
+                        />
+                        <div className="p-3.5 rounded-lg border border-outline-variant peer-checked:border-primary peer-checked:bg-primary-container/50 flex items-center gap-3">
+                          <UserCheck className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
+                          <div>
+                            <p className="font-label text-label-lg text-on-surface">With Finder</p>
+                            <p className="font-body text-body-sm text-on-surface-muted">
+                              I will hand it over after chat verification
+                            </p>
+                          </div>
+                        </div>
+                      </label>
+                      <label className="cursor-pointer">
+                        <input
+                          type="radio"
+                          name="custody"
+                          value="surrendered"
+                          checked={custody === 'surrendered'}
+                          onChange={() => setCustody('surrendered')}
+                          className="peer sr-only"
+                        />
+                        <div className="p-3.5 rounded-lg border border-outline-variant peer-checked:border-primary peer-checked:bg-primary-container/50 flex items-center gap-3">
+                          <Building2 className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
+                          <div>
+                            <p className="font-label text-label-lg text-on-surface">
+                              Surrendered to Lost &amp; Found Desk
+                            </p>
+                            <p className="font-body text-body-sm text-on-surface-muted text-balance">
+                              Turned over to the Campus Lost &amp; Found Desk
+                            </p>
+                          </div>
+                        </div>
+                      </label>
+                    </div>
+
+                    {custody === 'surrendered' && (
+                      <div className="pt-1">
+                        <label className="flex flex-col gap-1.5">
+                          <span className="font-label text-label-md text-on-surface">Campus Drop-off Point</span>
+                          <select
+                            value={deskLocation}
+                            onChange={(e) => setDeskLocation(e.target.value)}
+                            className="w-full px-3.5 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface"
+                          >
+                            {DESK_LOCATIONS.map((desk) => (
+                              <option key={desk} value={desk}>
+                                {desk}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      </div>
+                    )}
+                  </div>
+
+                  {custody === 'with_finder' && (
+                    <div className="rounded-lg border border-outline-variant bg-surface-muted/50 p-4 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <label htmlFor="sec-question" className="font-label text-label-md text-on-surface flex items-center gap-1.5">
+                          <ShieldAlert className="w-4 h-4 text-primary" aria-hidden="true" />
+                          <span>Hidden Verification Question (Anti-Scam)</span>
+                        </label>
+                        <span className="px-2 py-0.5 rounded-full bg-accent-container text-on-accent-container font-label text-label-sm">
+                          Required for With Finder
+                        </span>
+                      </div>
+                      <input
+                        id="sec-question"
+                        type="text"
+                        required
+                        value={securityQuestion}
+                        onChange={(e) => setSecurityQuestion(e.target.value)}
+                        placeholder="e.g., What sticker is on the bottom of the tumbler?"
+                        className="w-full px-3.5 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/20"
+                      />
+                      <p className="font-body text-body-sm text-on-surface-muted">
+                        Claimants must answer this in 1 attempt before unlocking direct messaging with you.
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Image Upload Area with Privacy Blur Tool */}
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-label text-label-md text-on-surface">Item Photo &amp; Privacy Blur Tool</span>
+                  <label className="inline-flex items-center gap-2 cursor-pointer">
+                    <input
+                      id="privacy-blur-toggle"
+                      type="checkbox"
+                      checked={isPrivacyBlurred}
+                      onChange={(e) => setIsPrivacyBlurred(e.target.checked)}
+                      className="rounded border-outline text-primary focus:ring-primary"
+                    />
+                    <span className="font-label text-label-sm text-primary flex items-center gap-1">
+                      <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
+                      Mask PLM IDs, ATM cards &amp; sensitive numbers
+                    </span>
+                  </label>
+                </div>
+
+                <label className="border-2 border-dashed border-outline rounded-lg p-6 flex flex-col items-center justify-center gap-2 text-center bg-surface-muted/50 hover:bg-surface-muted cursor-pointer transition-colors">
+                  <input type="file" accept="image/*" onChange={handleFileChange} className="sr-only" />
+                  {photoUrl ? (
+                    <div className="space-y-2">
+                      <img
+                        src={photoUrl}
+                        alt="Uploaded item preview"
+                        className={`max-h-48 rounded-lg object-contain mx-auto border border-outline-variant ${
+                          isPrivacyBlurred ? 'blur-md' : ''
+                        }`}
+                      />
+                      <p className="font-label text-label-sm text-primary">
+                        {uploadingPhoto ? 'Uploading...' : 'Photo uploaded · Click to replace'}
+                      </p>
+                    </div>
+                  ) : (
+                    <>
+                      <span className="w-11 h-11 rounded-full bg-primary-container text-on-primary-container flex items-center justify-center">
+                        <UploadCloud className="w-5 h-5" aria-hidden="true" />
+                      </span>
+                      <p className="font-title text-title-md text-on-surface">
+                        {uploadingPhoto ? 'Uploading item photo...' : 'Click to upload an item photo'}
+                      </p>
+                      <p className="font-body text-body-sm text-on-surface-muted">
+                        PNG or JPG up to 5MB · Permanently purged 7 days after Returned
+                      </p>
+                    </>
+                  )}
+                </label>
+              </div>
+
+              <div className="pt-2 flex items-center justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => navigate('/browse')}
+                  className="px-5 py-2.5 rounded border border-outline-variant font-label text-label-lg text-on-surface hover:bg-surface-muted"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting || uploadingPhoto}
+                  className="inline-flex items-center gap-2 px-6 py-2.5 rounded bg-primary text-on-primary hover:bg-primary-hover font-label text-label-lg disabled:opacity-60"
+                >
+                  <Send className="w-4 h-4" aria-hidden="true" />
+                  <span>{submitting ? 'Publishing...' : editId ? 'Save Item Changes' : 'Publish Item Report'}</span>
+                </button>
+              </div>
+            </form>
+          )}
+        </main>
+      </div>
+
+      <MapPinModal
+        open={mapModalOpen}
+        initial={pinState}
+        onClose={() => setMapModalOpen(false)}
+        onConfirm={(next) => {
+          setPinState(next);
+          setSelectedBuildingName(getBuildingByCodeOrName(next.building).name);
+          setMapModalOpen(false);
+        }}
+      />
+
+      {submittedTicket && (
+        <div
+          className="fixed inset-0 z-50 bg-primary/40 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="bg-surface rounded-xl border border-outline-variant max-w-md w-full p-6 text-center space-y-4">
+            <span className="w-12 h-12 rounded-full bg-found-container text-on-found-container inline-flex items-center justify-center">
+              <Check className="w-6 h-6" aria-hidden="true" />
+            </span>
+            <h3 className="font-headline text-headline-sm text-on-surface">
+              {editId ? 'Report updated!' : 'Report submitted!'}
+            </h3>
+            <p className="font-body text-body-md text-on-surface-muted">
+              Your report (<span className="font-mono text-primary">{submittedTicket}</span>) is now live on PLMahanap.
+            </p>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <button
+                type="button"
+                onClick={() => navigate(`/items/${submittedTicket}`)}
+                className="flex-1 py-2.5 rounded border border-outline-variant font-label text-label-lg text-on-surface hover:bg-surface-muted"
+              >
+                View Listing
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('/my-reports')}
+                className="flex-1 py-2.5 rounded bg-primary text-on-primary font-label text-label-lg hover:bg-primary-hover"
+              >
+                View My Reports
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,458 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Report Item — PLMahanap</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#0B192C',
+        'on-primary': '#FFFFFF',
+        'primary-hover': '#132743',
+        'primary-container': '#E8EEF5',
+        'on-primary-container': '#0B192C',
+        'accent': '#E5A91A',
+        'on-accent': '#0B192C',
+        'accent-container': '#FEF3C7',
+        'on-accent-container': '#451A03',
+        'background': '#F7F8FA',
+        'on-background': '#0B192C',
+        'surface': '#FFFFFF',
+        'on-surface': '#0B192C',
+        'surface-muted': '#F1F5F9',
+        'on-surface-muted': '#475569',
+        'outline': '#CBD5E1',
+        'outline-variant': '#E2E6EC',
+        'lost': '#B91C1C',
+        'on-lost': '#FFFFFF',
+        'lost-container': '#FEE2E2',
+        'on-lost-container': '#7F1D1D',
+        'found': '#15803D',
+        'on-found': '#FFFFFF',
+        'found-container': '#DCFCE7',
+        'on-found-container': '#14532D',
+        'pending': '#B45309',
+        'on-pending': '#FFFFFF',
+        'pending-container': '#FEF3C7',
+        'on-pending-container': '#78350F',
+        'review': '#1D4ED8',
+        'on-review': '#FFFFFF',
+        'review-container': '#DBEAFE',
+        'on-review-container': '#1E3A8A',
+        'returned': '#0B192C',
+        'on-returned': '#FFFFFF',
+        'returned-container': '#E8EEF5',
+        'on-returned-container': '#0B192C',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['44px', { lineHeight: '52px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['30px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg-mobile': ['26px', { lineHeight: '32px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-md': ['24px', { lineHeight: '32px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'headline-sm': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.25px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;family=Plus+Jakarta+Sans:wght@500;600;700&amp;display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>document.addEventListener('DOMContentLoaded', () => lucide.createIcons());</script>
+</head>
+<body class="bg-background text-on-background font-body antialiased">
+  <div class="min-h-[1024px] flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Unified Student Portal Top Navbar -->
+    <header class="sticky top-0 z-30 bg-surface border-b border-outline-variant">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+        <a href="../landing-page/LandingPage.html" class="flex items-center shrink-0">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrA7nUl2R08Qwdi1B9oyqU4cGXN24LA-qPd8A95qyBxtfN8HsEHlFjbWHa_YCvBpTRxJLg9dze_Vwe87KOOuDOEjnmci0RaNz5YUFv-qviXBC5IswSl-z2o3IX-WLrD58bFdXDH5QS3dCJi23oosYQQPGFyw09zmfPvFwmevN5J0LBggOF1XXLfSCh6g9P5tAGaN6xGuaNKE6QIQYYtz6VxP0ya3LlG_w4e1IvCIqkkyeSSN6o-Q9CM97J2i" alt="PLMahanap" class="h-8 w-auto object-contain">
+        </a>
+
+        <nav aria-label="Primary" class="hidden lg:flex items-center gap-1">
+          <a href="../found-items/FoundItems.html" class="px-3 py-2 rounded font-label text-label-md text-on-surface-muted hover:text-primary hover:bg-surface-muted transition-colors whitespace-nowrap">Browse Items</a>
+          <a href="../my-reports/MyReports.html" class="px-3 py-2 rounded font-label text-label-md text-on-surface-muted hover:text-primary hover:bg-surface-muted transition-colors whitespace-nowrap">My Reports</a>
+          <a href="../my-claims/MyClaims.html" class="px-3 py-2 rounded font-label text-label-md text-on-surface-muted hover:text-primary hover:bg-surface-muted transition-colors whitespace-nowrap">My Claims</a>
+          <a href="../messages/Messages.html" class="inline-flex items-center gap-1.5 px-3 py-2 rounded font-label text-label-md text-on-surface-muted hover:text-primary hover:bg-surface-muted transition-colors whitespace-nowrap">
+            <span>Messages</span>
+            <span class="px-1.5 py-0.5 rounded-full bg-primary text-on-primary font-mono text-mono-sm leading-none">2</span>
+          </a>
+          <a href="../notifications/Notifications.html" class="inline-flex items-center gap-1.5 px-3 py-2 rounded font-label text-label-md text-on-surface-muted hover:text-primary hover:bg-surface-muted transition-colors whitespace-nowrap">
+            <span>Notifications</span>
+            <span class="px-1.5 py-0.5 rounded-full bg-accent text-on-accent font-mono text-mono-sm leading-none">3</span>
+          </a>
+        </nav>
+
+        <div class="flex items-center gap-2.5 shrink-0">
+          <a href="../report-item/ReportItem.html" aria-current="page" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded bg-accent text-on-accent font-label text-label-md whitespace-nowrap">+ Report Item</a>
+          <div class="relative">
+            <button type="button" onclick="document.getElementById(&#39;user-menu&#39;).classList.toggle(&#39;hidden&#39;)" aria-label="Open account menu" class="flex items-center gap-2 p-1 rounded-full border border-outline-variant hover:border-primary transition-colors">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrARO-UkqExXq51OVOQaz8eExaVER-_qReN50uMEgLYsB3C7GUaqlBvDnffAJKMyn6IWDn-1bQxPTb-A1AHWzh5paG8TuPTLi9SvTmKjnYAKE-giSUAFLavZ4CoMSva_92Kr8tZaz4XKgcdQVi5cyHrSVPgVSOLO2NiopxOGgdBHhgNw8Ig8tifMKt1z0JHfVWxcnUv71276VWi27labbS7lyJyDTKrnuZIUN2ywTZc-zVw5AG-uwT4SeQ" alt="Maki" class="w-8 h-8 rounded-full object-cover">
+            </button>
+            <div id="user-menu" class="hidden absolute right-0 mt-2 w-48 bg-surface rounded-lg border border-outline-variant py-1.5 z-50">
+              <div class="px-3.5 py-2 border-b border-outline-variant">
+                <p class="font-label text-label-md text-on-surface">Maki</p>
+                <p class="font-body text-body-sm text-found">Verified PLM Student</p>
+              </div>
+              <a href="../profile/Profile.html" class="block px-3.5 py-2 font-label text-label-md text-on-surface hover:bg-surface-muted">Profile</a>
+              <a href="../admin-dashboard/AdminDashboard.html" class="block px-3.5 py-2 font-label text-label-md text-on-surface hover:bg-surface-muted">Moderator Console</a>
+              <a href="../login-registration/LoginRegistration.html" class="block px-3.5 py-2 font-label text-label-md text-lost hover:bg-surface-muted border-t border-outline-variant">Log Out</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <div class="flex-1 w-full max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+      <header class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <nav aria-label="Breadcrumb" class="flex items-center gap-1.5 font-body text-body-sm text-on-surface-muted"><span>Browse</span><span>/</span><span class="text-on-surface font-medium">Report Item</span></nav>
+          <h1 class="font-headline text-headline-sm text-on-surface mt-0.5">Report an Item</h1>
+        </div>
+        <a href="../found-items/FoundItems.html" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-outline-variant bg-surface text-on-surface hover:bg-surface-muted font-label text-label-md self-start sm:self-center">Cancel</a>
+      </header>
+
+      <main class="flex-1 w-full">
+        <form onsubmit="event.preventDefault(); document.getElementById(&#39;submit-modal&#39;).classList.remove(&#39;hidden&#39;)" class="bg-surface rounded-xl border border-outline-variant p-6 sm:p-8 space-y-6">
+          <div>
+            <h2 class="font-headline text-headline-md text-on-surface">Item report details</h2>
+            <p class="font-body text-body-md text-on-surface-muted">Provide accurate details so the PLM community can identify and return the item.</p>
+          </div>
+
+          <!-- Lost or Found Selection -->
+          <div class="space-y-2">
+            <span class="font-label text-label-md text-on-surface block">Report Type</span>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label class="cursor-pointer">
+                <input type="radio" name="report_type" value="lost" checked onchange="toggleReportType(&#39;lost&#39;)" class="peer sr-only">
+                <div class="p-4 rounded-lg border-2 border-outline-variant peer-checked:border-lost peer-checked:bg-lost-container/40 flex items-center gap-3 transition-colors">
+                  <span class="w-10 h-10 rounded-full bg-lost-container text-on-lost-container flex items-center justify-center"><i data-lucide="alert-circle" class="w-5 h-5" aria-hidden="true"></i></span>
+                  <div>
+                    <p class="font-title text-title-md text-on-surface">I Lost an Item</p>
+                    <p class="font-body text-body-sm text-on-surface-muted">Looking for my missing belonging</p>
+                  </div>
+                </div>
+              </label>
+
+              <label class="cursor-pointer">
+                <input type="radio" name="report_type" value="found" onchange="toggleReportType(&#39;found&#39;)" class="peer sr-only">
+                <div class="p-4 rounded-lg border-2 border-outline-variant peer-checked:border-found peer-checked:bg-found-container/40 flex items-center gap-3 transition-colors">
+                  <span class="w-10 h-10 rounded-full bg-found-container text-on-found-container flex items-center justify-center"><i data-lucide="package-plus" class="w-5 h-5" aria-hidden="true"></i></span>
+                  <div>
+                    <p class="font-title text-title-md text-on-surface">I Found an Item</p>
+                    <p class="font-body text-body-sm text-on-surface-muted">Reporting an item found on campus</p>
+                  </div>
+                </div>
+              </label>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <label class="flex flex-col gap-1.5">
+              <span class="font-label text-label-md text-on-surface">Item Name</span>
+              <input type="text" required placeholder="e.g., Blue Hydro Flask 32oz" class="w-full px-3.5 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/20">
+            </label>
+            <label class="flex flex-col gap-1.5">
+              <span class="font-label text-label-md text-on-surface">Category</span>
+              <select id="cat-select" onchange="toggleIdFields(this.value)" class="w-full px-3.5 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/20">
+                <option>Electronics</option>
+                <option>IDs &amp; Cards</option>
+                <option>Tumblers</option>
+                <option>Wallets &amp; Bags</option>
+                <option>Books &amp; Notes</option>
+                <option>Accessories</option>
+              </select>
+            </label>
+          </div>
+
+          <!-- Found + IDs & Cards: Name Printed on ID (Auto-masked) -->
+          <div id="id-name-field" class="hidden rounded-lg border border-outline-variant bg-accent-container/30 p-4 space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <label for="id-printed-name" class="font-label text-label-md text-on-surface flex items-center gap-1.5">
+                <i data-lucide="id-card" class="w-4 h-4 text-primary" aria-hidden="true"></i>
+                <span>Name Printed on ID (Auto-Masked Publicly)</span>
+              </label>
+              <span class="px-2 py-0.5 rounded-full bg-surface border border-outline-variant font-mono text-label-sm text-primary">Public preview: <strong id="id-mask-preview">M. C. S. • CISTM</strong></span>
+            </div>
+            <input id="id-printed-name" type="text" oninput="updateIdMask(this.value)" placeholder="e.g., Maria Clara Santos" class="w-full px-3.5 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/20">
+            <p class="font-body text-body-sm text-on-surface-muted">Full names are never shown on the public feed—only initials and college acronym appear.</p>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <label class="flex flex-col gap-1.5">
+              <span class="font-label text-label-md text-on-surface">Location within PLM</span>
+              <select id="loc-select" onchange="pinBuilding(this.value)" class="w-full px-3.5 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/20">
+                <option value="Gusaling Villegas">Gusaling Villegas (GV)</option>
+                <option value="Gusaling Katipunan">Gusaling Katipunan (GK)</option>
+                <option value="Gusaling Lacson">Gusaling Lacson (GL)</option>
+                <option value="Gusaling Bagatsing">Gusaling Bagatsing (GB)</option>
+                <option value="Gusaling Atienza">Gusaling Atienza (GA)</option>
+                <option value="PLM Library">PLM Library</option>
+                <option value="PLM Gym">PLM Gym</option>
+                <option value="PLM Canteen / Open Grounds">PLM Canteen / Open Grounds</option>
+                <option value="PLM Main Gate">PLM Main Gate</option>
+              </select>
+            </label>
+            <label class="flex flex-col gap-1.5">
+              <span id="date-label" class="font-label text-label-md text-on-surface">Last Seen Date &amp; Time</span>
+              <input id="date-input" type="datetime-local" value="2026-12-07T09:30" class="w-full px-3.5 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/20">
+            </label>
+          </div>
+
+          <!-- Map Pin Modal Trigger -->
+          <div class="rounded-lg border border-outline-variant bg-surface-muted/60 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <span class="w-10 h-10 rounded-full bg-primary text-on-primary flex items-center justify-center shrink-0">
+                <i data-lucide="map-pin" class="w-5 h-5 text-accent" aria-hidden="true"></i>
+              </span>
+              <div>
+                <p class="font-title text-title-md text-on-surface">Exact Campus Pin</p>
+                <p id="pinned-label" class="font-mono text-mono-sm text-primary">Pinned: Gusaling Villegas (2F Study Bench)</p>
+              </div>
+            </div>
+            <button type="button" onclick="document.getElementById(&#39;map-pin-modal&#39;).classList.remove(&#39;hidden&#39;)" class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded bg-surface border border-outline-variant text-primary hover:bg-primary-container font-label text-label-lg transition-colors">
+              <i data-lucide="map" class="w-4 h-4" aria-hidden="true"></i>
+              <span>Pinpoint on Map</span>
+            </button>
+          </div>
+
+          <label class="flex flex-col gap-1.5">
+            <span class="font-label text-label-md text-on-surface">Description &amp; Public Details</span>
+            <textarea rows="3" required placeholder="Describe color, brand, room number, or general appearance..." class="w-full p-3.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/20"></textarea>
+          </label>
+
+          <!-- Lost-Only: Distinguishing Details -->
+          <div id="lost-only-section" class="space-y-2">
+            <label class="flex flex-col gap-1.5">
+              <span class="font-label text-label-md text-on-surface">Distinguishing Details (For Finder Verification)</span>
+              <input type="text" placeholder="e.g., Small dent near the base, PLM CS sticker on the back, or initials under the cap" class="w-full px-3.5 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/20">
+              <span class="font-body text-body-sm text-on-surface-muted">Helps finders confirm they matched the exact item before messaging you.</span>
+            </label>
+          </div>
+
+          <!-- Found-Only: Custody Toggle & Hidden Verification Question -->
+          <div id="found-only-section" class="hidden space-y-6">
+            <div class="space-y-3">
+              <span class="font-label text-label-md text-on-surface block">Item Custody</span>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label class="cursor-pointer">
+                  <input type="radio" name="custody" value="with-finder" checked onchange="document.getElementById(&#39;guardhouse-field&#39;).classList.add(&#39;hidden&#39;)" class="peer sr-only">
+                  <div class="p-3.5 rounded-lg border border-outline-variant peer-checked:border-primary peer-checked:bg-primary-container/50 flex items-center gap-3">
+                    <i data-lucide="user-check" class="w-4 h-4 text-primary shrink-0" aria-hidden="true"></i>
+                    <div>
+                      <p class="font-label text-label-lg text-on-surface">With Finder</p>
+                      <p class="font-body text-body-sm text-on-surface-muted">I will hand it over after chat verification</p>
+                    </div>
+                  </div>
+                </label>
+                <label class="cursor-pointer">
+                  <input type="radio" name="custody" value="surrendered" onchange="document.getElementById(&#39;guardhouse-field&#39;).classList.remove(&#39;hidden&#39;)" class="peer sr-only">
+                  <div class="p-3.5 rounded-lg border border-outline-variant peer-checked:border-primary peer-checked:bg-primary-container/50 flex items-center gap-3">
+                    <i data-lucide="building-2" class="w-4 h-4 text-primary shrink-0" aria-hidden="true"></i>
+                    <div>
+                      <p class="font-label text-label-lg text-on-surface">Surrendered to Lost &amp; Found Desk</p>
+                      <p class="font-body text-body-sm text-on-surface-muted text-balance">Turned over to the Campus Lost &amp; Found Desk</p>
+                    </div>
+                  </div>
+                </label>
+              </div>
+              <div id="guardhouse-field" class="hidden pt-1">
+                <label class="flex flex-col gap-1.5">
+                  <span class="font-label text-label-md text-on-surface">Which Campus Lost &amp; Found Desk received it?</span>
+                  <select class="w-full px-3.5 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface">
+                    <option>Gusaling Villegas (GV) Ground Floor Lost &amp; Found Desk</option>
+                    <option>PLM Library Front Desk</option>
+                    <option>Student Center Lost &amp; Found Desk</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+
+            <div class="rounded-lg border border-outline-variant bg-surface-muted/50 p-4 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <label for="sec-question" class="font-label text-label-md text-on-surface flex items-center gap-1.5">
+                  <i data-lucide="shield-alert" class="w-4 h-4 text-primary" aria-hidden="true"></i>
+                  <span>Hidden Verification Question (Anti-Scam)</span>
+                </label>
+                <span class="px-2 py-0.5 rounded-full bg-accent-container text-on-accent-container font-label text-label-sm">Required for With Finder</span>
+              </div>
+              <input id="sec-question" type="text" placeholder="e.g., What sticker is on the bottom of the tumbler?" class="w-full px-3.5 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/20">
+              <p class="font-body text-body-sm text-on-surface-muted">Claimants must answer this in 1 attempt before unlocking direct messaging with you.</p>
+            </div>
+          </div>
+
+          <!-- Image Upload Area with Privacy Blur Tool -->
+          <div class="space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="font-label text-label-md text-on-surface">Item Photo &amp; Privacy Blur Tool</span>
+              <label id="privacy-blur-wrap" class="inline-flex items-center gap-2 cursor-pointer">
+                <input id="privacy-blur-toggle" type="checkbox" checked class="rounded border-outline text-primary focus:ring-primary">
+                <span class="font-label text-label-sm text-primary flex items-center gap-1">
+                  <i data-lucide="eye-off" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                  Mask PLM IDs, ATM cards &amp; sensitive numbers
+                </span>
+              </label>
+            </div>
+            <label class="border-2 border-dashed border-outline rounded-lg p-6 flex flex-col items-center justify-center gap-2 text-center bg-surface-muted/50 hover:bg-surface-muted cursor-pointer transition-colors">
+              <input type="file" accept="image/*" class="sr-only">
+              <span class="w-11 h-11 rounded-full bg-primary-container text-on-primary-container flex items-center justify-center">
+                <i data-lucide="upload-cloud" class="w-5 h-5" aria-hidden="true"></i>
+              </span>
+              <p class="font-title text-title-md text-on-surface">Click to upload an item photo</p>
+              <p class="font-body text-body-sm text-on-surface-muted">PNG or JPG up to 5MB · Permanently purged 7 days after Returned</p>
+            </label>
+          </div>
+
+          <div class="pt-2 flex items-center justify-end gap-3">
+            <a href="../found-items/FoundItems.html" class="px-5 py-2.5 rounded border border-outline-variant font-label text-label-lg text-on-surface hover:bg-surface-muted">Cancel</a>
+            <button type="submit" class="inline-flex items-center gap-2 px-6 py-2.5 rounded bg-primary text-on-primary hover:bg-primary-hover font-label text-label-lg">
+              <i data-lucide="send" class="w-4 h-4" aria-hidden="true"></i>
+              <span>Publish Item Report</span>
+            </button>
+          </div>
+        </form>
+      </main>
+    </div>
+  </div>
+
+  <!-- Map Pin Modal -->
+  <div id="map-pin-modal" class="hidden fixed inset-0 z-50 bg-primary/45 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="map-modal-title">
+    <div class="bg-surface rounded-xl border border-outline-variant max-w-2xl w-full overflow-hidden">
+      <div class="px-6 py-4 border-b border-outline-variant flex items-center justify-between gap-4">
+        <div class="flex items-center gap-3">
+          <span class="w-9 h-9 rounded-md bg-primary-container text-on-primary-container flex items-center justify-center"><i data-lucide="map-pin" class="w-5 h-5" aria-hidden="true"></i></span>
+          <div>
+            <h3 id="map-modal-title" class="font-headline text-headline-sm text-on-surface">Pinpoint PLM Campus Location</h3>
+            <p class="font-body text-body-sm text-on-surface-muted">Click a building or any spot on the map to drop your pin.</p>
+          </div>
+        </div>
+        <button type="button" onclick="document.getElementById(&#39;map-pin-modal&#39;).classList.add(&#39;hidden&#39;)" aria-label="Close modal" class="w-9 h-9 rounded-full hover:bg-surface-muted flex items-center justify-center text-on-surface-muted"><i data-lucide="x" class="w-5 h-5" aria-hidden="true"></i></button>
+      </div>
+      <div class="p-6 space-y-4">
+        <div id="map-stage" onclick="dropPinAtClick(event)" class="relative rounded-xl border border-outline-variant bg-surface-muted overflow-hidden cursor-crosshair select-none">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrDtyIL8HIIKXfoV0JjjOW6rYZ0CNxuGwx8p0I6iHOWtXQ7mglfh9oInrbHtjXgY9Yoflc7gP2pztvqPXiCWH4LpFWeB9vYjanSETJb9X0pz7BBsQgb2nqbwGSjUfw31vJWIIX74exerP8qBVOPHJbIbO2VL0RDCJCv3uwF9lFrkdD5ii6muZMVa8rh211wcN_JOypBAaKsgavQFs3GKE1LuC7uyHT_88gENxQ7ZJ-Gug5V2mdtKlZ29xg" alt="Interactive PLM Campus Map" class="w-full h-auto block pointer-events-none">
+          <div id="active-pin" style="left: 52%; top: 88%;" class="absolute -translate-x-1/2 -translate-y-full pointer-events-none transition-all duration-state-change">
+            <span class="w-7 h-7 rounded-full bg-accent border-2 border-primary text-on-accent flex items-center justify-center"><i data-lucide="map-pin" class="w-3.5 h-3.5" aria-hidden="true"></i></span>
+          </div>
+        </div>
+        <div class="flex items-center justify-between text-body-md">
+          <span class="text-on-surface-muted">Selected Pin: <strong id="modal-pinned-name" class="text-primary">Gusaling Villegas</strong></span>
+          <button type="button" onclick="document.getElementById(&#39;map-pin-modal&#39;).classList.add(&#39;hidden&#39;)" class="px-5 py-2 rounded bg-primary text-on-primary font-label text-label-lg">Confirm Pin Location</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirmation Modal -->
+  <div id="submit-modal" class="hidden fixed inset-0 z-50 bg-primary/40 flex items-center justify-center p-4" role="dialog" aria-modal="true">
+    <div class="bg-surface rounded-xl border border-outline-variant max-w-md w-full p-6 text-center space-y-4">
+      <span class="w-12 h-12 rounded-full bg-found-container text-on-found-container inline-flex items-center justify-center"><i data-lucide="check" class="w-6 h-6" aria-hidden="true"></i></span>
+      <h3 class="font-headline text-headline-sm text-on-surface">Report submitted!</h3>
+      <p class="font-body text-body-md text-on-surface-muted">Your report (<span class="font-mono text-primary">PLM-2026-0425</span>) is now live on PLMahanap.</p>
+      <a href="../my-reports/MyReports.html" class="inline-flex items-center justify-center w-full py-2.5 rounded bg-primary text-on-primary font-label text-label-lg">View My Reports</a>
+    </div>
+  </div>
+
+  <script>
+    const buildingCoords = {
+      'Gusaling Villegas': [52, 88],
+      'Gusaling Katipunan': [74, 80],
+      'Gusaling Atienza': [15, 60],
+      'Justo Albert Auditorium': [52, 20],
+      'PLM Library': [82, 50],
+      'PLM Canteen / Open Grounds': [57, 83],
+      'PLM Main Gate': [33, 12]
+    };
+    function movePin(xPct, yPct, label) {
+      const pin = document.getElementById('active-pin');
+      pin.style.left = xPct + '%';
+      pin.style.top = yPct + '%';
+      document.getElementById('pinned-label').textContent = `Pinned: ${label}`;
+      document.getElementById('modal-pinned-name').textContent = label;
+    }
+    function pinBuilding(name) {
+      const coords = buildingCoords[name] || [50, 50];
+      movePin(coords[0], coords[1], name);
+    }
+    function toggleReportType(type) {
+      const isFound = type === 'found';
+      document.getElementById('found-only-section').classList.toggle('hidden', !isFound);
+      document.getElementById('lost-only-section').classList.toggle('hidden', isFound);
+      document.getElementById('date-label').textContent = isFound ? 'Date & Time Found' : 'Last Seen Date & Time';
+      toggleIdFields(document.getElementById('cat-select').value);
+    }
+    function toggleIdFields(cat) {
+      const isFound = document.querySelector('input[name="report_type"]:checked')?.value === 'found';
+      document.getElementById('id-name-field').classList.toggle('hidden', !(isFound && cat === 'IDs & Cards'));
+    }
+    function updateIdMask(val) {
+      const parts = val.trim().split(/\s+/).filter(Boolean);
+      const initials = parts.length ? parts.map(p => p[0].toUpperCase() + '.').join(' ') : 'M. C. S.';
+      document.getElementById('id-mask-preview').textContent = initials + ' • CISTM';
+    }
+    function dropPinAtClick(e) {
+      const stage = document.getElementById('map-stage');
+      const rect = stage.getBoundingClientRect();
+      const xPct = Math.round(((e.clientX - rect.left) / rect.width) * 100);
+      const yPct = Math.round(((e.clientY - rect.top) / rect.height) * 100);
+      movePin(xPct, yPct, `Custom Spot (${xPct}%, ${yPct}%)`);
+    }
+  </script>
+
+
+</body></html>

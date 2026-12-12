@@ -1,0 +1,53 @@
+# Dependencies
+node_modules/
+
+# Build & test outputs
+build/
+dist/
+coverage/
+.vite/
+.cache/
+
+# Environment & local configuration (keep .env.example)
+.env
+.env.local
+.env.development
+.env.test
+.env.production
+.env.*.local
+.env.*
+!.env.example
+
+# Local SQLite databases & uploaded media
+data/
+uploads/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+
+# Private credentials & certificates
+*.pem
+*.key
+*.p12
+*.pfx
+*.credentials.json
+*service-account*.json
+.secrets/
+
+# Platform, tooling & temporary files
+.vercel
+.aistudio/
+.playwright-cli/
+tmp/
+*.tmp
+*.temp
+*.swp
+*.swo
+*.bak
+*.log
+.DS_Store
+Thumbs.db

@@ -1,0 +1,370 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Profile &amp; Settings — PLMahanap</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#0B192C',
+        'on-primary': '#FFFFFF',
+        'primary-hover': '#132743',
+        'primary-container': '#E8EEF5',
+        'on-primary-container': '#0B192C',
+        'accent': '#E5A91A',
+        'on-accent': '#0B192C',
+        'accent-container': '#FEF3C7',
+        'on-accent-container': '#451A03',
+        'background': '#F7F8FA',
+        'on-background': '#0B192C',
+        'surface': '#FFFFFF',
+        'on-surface': '#0B192C',
+        'surface-muted': '#F1F5F9',
+        'on-surface-muted': '#475569',
+        'outline': '#CBD5E1',
+        'outline-variant': '#E2E6EC',
+        'lost': '#B91C1C',
+        'on-lost': '#FFFFFF',
+        'lost-container': '#FEE2E2',
+        'on-lost-container': '#7F1D1D',
+        'found': '#15803D',
+        'on-found': '#FFFFFF',
+        'found-container': '#DCFCE7',
+        'on-found-container': '#14532D',
+        'pending': '#B45309',
+        'on-pending': '#FFFFFF',
+        'pending-container': '#FEF3C7',
+        'on-pending-container': '#78350F',
+        'review': '#1D4ED8',
+        'on-review': '#FFFFFF',
+        'review-container': '#DBEAFE',
+        'on-review-container': '#1E3A8A',
+        'returned': '#0B192C',
+        'on-returned': '#FFFFFF',
+        'returned-container': '#E8EEF5',
+        'on-returned-container': '#0B192C',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['44px', { lineHeight: '52px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['30px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg-mobile': ['26px', { lineHeight: '32px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-md': ['24px', { lineHeight: '32px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'headline-sm': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.25px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;family=Plus+Jakarta+Sans:wght@500;600;700&amp;display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>document.addEventListener('DOMContentLoaded', () => lucide.createIcons());</script>
+</head>
+<body class="bg-background text-on-background font-body antialiased">
+  <div class="min-h-[1024px] flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Unified Student Portal Top Navbar -->
+    <header class="sticky top-0 z-30 bg-surface border-b border-outline-variant">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+        <a href="../landing-page/LandingPage.html" class="flex items-center shrink-0">
+          <img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAUIAAABQCAIAAADjpuvvAAAAA3NCSVQICAjb4U/gAAAAwHpUWHRSYXcgcHJvZmlsZSB0eXBlIEFQUDEAABiVfU9BCgMhDLz7in3CJNGoz5GyLQulLfv/QyOm2xVKR2LMkGSccFsf675dltf+vG73NSwdDIRYY+UGoGBAAGJQz3YPeBaylw0he80jay0Z8dTXMCFZh4pSthgD/apjT/zICtuxHQ2/tNE/edKI7C+Z+XSIznzzPzFa7B7Y+fLxfdgXEZJiQVIlCylrUhLRZJUK/h8XGbr89ZfYthXnZt90zBnCG+UuVfnjwZcZAAAfPklEQVR4nO2deXxU5b3/n+ecOXNmzuxbNrLvAcIWAgHCDiJCRdSqhdq63BfiFe/SW/q61PZ32/rrrffWVvuyda2tUqviVlEUBEUgQCAQCAmQkH3PJJl9Pfv5/TEwCUlmSTITDb/zfuWfOfPkOd9MzudZvs/3+x0oCAIQERGZziDftAEiIiKTRZSxiMi0R5SxiMi0R5SxiMi0R5SxiMi0R5SxiMi0R5SxiMi0R5SxiMi0R5SxiMi0R5SxiMi0R5SxiMi0R5SxiMi0RzIF96AZzmL32Z2k20dTNMvzAoahclyiUeIGHaFV4RDCKTBDRORWJY4y5gXhcuNAVW3v5ebBvkG33Ul6fDRFsxwvSDFUjkvUStygI7JTtQuKkkrnzEg0KOJnjIjILQyMR6IixwvVV3pfeqe6pt7s9tEUzYW5C4oihEySZFJuWVOw474FhAyLuT0iIrc2MZYxy/F2F/nMa6feO3h1Aj2nJal/9HDZHSvyFHJRzCIi0RJLGXt89METzS/vq77WZp1wJ7gUve/2WY/eMy87TYcg4p5ZRCQyMZMxSbGvf1jz2vsXLHbfJLuSYuj8mUk/f3zFvMLEmNgmInJrEzMZv/RO9XNvnvGRTEx6gxCmJqn3PrMlL0Mfkw5FRG5hYnBuzHH8u59f/vUrFbHSMABAEISuPue//vpQ74A7Vn2KiNyqxEDGVXW9v3n11OT7GU19q+VPb59zuMl4dC4icsswWRmbLZ43/nHJ4YqL0hiW33+08cvKNo4Xy3eKiIRkUjIWBOHMpZ5j5zriJzOHi/zgUL3LQ8WpfxGRW4BJRXG5PPTHXzZ4fXTEllKUIST+DHXvDGW/FGUclLLVmW7za32sjBciDCUnL3SeqeneuCJ3MqaOSV3TwF8+rGEYLlwjCPVqWVGOaU5BQoJBoVXhmAQd0aSrz/nHt88HPweVEn/gjllz8hOiDzK1XHvfXPs6z409WuGq1MwVv8FVqaF+3dZyoPvc70K9K9NkpC7+T0JfGKUx0eDx0fsOXq2pN0MIls1P27q+UIqN/FhEpoxJybi913HmUk/4NgjkZygHlqZUL0mpSSQswessj1615lX0LDxnLqY4afhO9u6vjYeMB6y+A8ca/SQbTWMEwvwswz23FW4oz82coUGGSdTpoQ5VNFsd/sDLBINi9aJMkD8OS0hnm7P7OM+OvTfB5MaEWQ+GkrEgcJamj51dx0J1TnsLWdIxDmuigGH56iu9B441IRBqlPiWtQWx7V9kXExqUX3weLMn0lRcpG/ZOfftzdnHhmsYACBBuDmmhgdnfnxv/iEcjeDirqrtae+J8YM4XnhBaGi1PPuXMz997ujFq+YpvTXr89sbQ73LUW6/rWEq7RH5tjEpGX9Z2Ra+QZJi8Mn5f8vWdEmQsWc8tdRze+aJ+woOhO+HYrhjVe0TMzK2UDR7+kLXvz9zuKnDNmU35XmGcnaEWnIzPjPj7Z8yY0S+hUxcxnYn2dBmCdNAgrDbCj/V4BEOfiUItyqtalHypfDNzl3uG7eJ4wQCgCJQgiIjfkbEhPKC0Npl/+WfTtjj458HACASmSZ9DYLigZcCz5GuDo5yjdmYdLYx5FD0K0YkalKXQyjuVP8/YuJ74/AaBgDMMjTPNLRE05VcQi1OulQ3WOBnZaHaNLZbeV6Ia5S1WomvLstMMipHXPf6mIZWS01DP8MOOcMuXu07Wd25aVUeEodkaQQjUhf9uPmLJsrdBQAAAk+5Ohn/IEaYRjYVeJ+1gWeHJmpN2nJDzmZX31nAhXXdidxCTFzGPf0RptkifYsMjeqgCAIhTWVOUgy2OdNCtXG6KY+PVivx8Vk5HnQa+Q+2zF1UnDLiOs8L7T3Ol/dVv/vZZf5G7KqXZM5c6lm9OFNJRPDPTQxMppcqU67LGADGa2Z8A8Awc6RtHEU62wX+hnMBIsqE+fGwR+TbzMQX1eFDPnCUTiCsKBLthKCRujW4J0wDjue9/sgnW/EAQWB2mnb3I2X5WUMB3izLt3U73N54mYRIZHLdkLObpV2Uu0cQ+BHNWMpJubsE4frnjErkyqSFcTJJ5FvLxGdjlhv5SN3UL8JhkfzPN7dnsRBusOsI4JuN5TLpFeuWZDe0Du1CHW6/00Mmm0YuwmMCRHFCn4+geMCzxTFe0tkm8AxEb1qPsH4L7e4CN+QtkRtl6gzGG60fgecFr592e2mXhyIpFgCAIFCjwhVyqVqJT+AomGY4j48mKZbjBQgAgkC5DFMRUokkqgmD4wSPj3L7GJeHomkWAIBKEK1SRsgxjRIP0wnL8l4/wwsChEBFSFEUAQAIguD1M14/w7CcIAAIASZBFXJMIceiPNKnGc7tpb0+2uEheU4AAEgxVKuWKQipipCG2eIxDOclGUEACAKDLTlecHsot5d2eEiO5QEAMlyiVuIqBa4kojVpTCYuY71GHuZdmpPQ3DhS/xkeo7lwxqAoolLEcUUdDWlJ6im7F4JIcE0WgskDMhY4xm+7JnAUuFnGtLef9g0EX0qVKRJ5VDlhAgAWu+9kdecXJ1tOVncND1zHJEhuun7jitzbluUUZRtRNKrHi+OFi/XmivOdx6raG9utbi8NIVAr8Jm5prVlWUvmpc7MNWGhdSgIQu+A58S5joMVLWdru73+oTkAl6Kzck2bVuatW5qdNUM7pniaOm1/evt8v8WjUeJP7SzPStW5vdRXle1fV7VX1fX0DXhYjpegSJJJuWRu6vKF6WVzZySblGGUw/FCY5v1qzNtBytarjQPsOzQpKVSSMvmpm5ambd6cYZBS4z5t9Q09L/6/gWHi0xJVD31WHmCXmF1+A5VtHx6rOnClb7hSURalWxlafrGFXmL584w6oiJSXniMk5NDvdMMzzW7zOyPCqJbl3tpFROShWmQWBUG5+JscbimGwq9TiAiFSZIsG1NyI3BL+jheeo4fOjIHC0p4ejnDd+BRL6AgQN6SYcTo/Z9exfK4+canWOCnRlWL6+1dLQZv2ysu2x+xdsXJ4bcVpmWO69g1de/6imrdvB31g0CQJweqjKmu6ztT1F2cadD5RsXpU3OgYuQEOb9dm/VJ6s7hwu4AAUzV24aq69NvBlZdsT20qXl6QFJtvhuL10Tb25vcdh1BE+ku0dcL/wVtXHX10bvuthOb7b7HrffPWz402ryzKf3F46K9c0ppIFARw51frHt89daRoc7tcM3uvI6dbKmu71S7Of/P6i/Mwxxk27i6y+0jdg9eZm6Ciaa2y3vfBW1cGK5sCSZzgON7n/aOPxc52rF2f+6OGyrBnaMT+f8ExcxnnpuvAN6q056zNOKZGoHn2z19jvHeWGHUZ6kuabLQZCM1xVbe/wK0pCGif/FgAAAChVJmNEEulsv26Au4vxDmLyoU9J4Bi/vZljrn/CCCIlDEUIGnnN4nST//G/R85e6gnsjEx6YsuagoIsI4TA5vAfPtVy6Vo/w/J1jf3Pv3k2Qa8om5saZsXHC8LBipbfv3nWYvehCEw0KOYUJspxSXuP81qbhaI5nheutgz++pWTRh2xvCR9dA/dZteT//dQ4DACAJCerLlzbX52qo7l+P5B7xenWupbBlmOP3Oph6RYk46YlRfuUXG4yLc+qdt38CrNcLgUzU7V5WToOZarbRwwD3o4XvCRzKGKlkGb74Wf3T4jYYzJ48vK1p88+6Xd5Q+siucVJt2xMtegJSiKaeq0HzzR3Dfo9vjoT79uFAThF7tWGnVjzMlBzBbP6x9cPFTRwnK8XiMvX5BWMjsZRZGuPtfXZ9ubO208Lzjc5CdfN3b2Of/89GaTfty1JScuY5NekWBQDFi9oRrUWQquWvMWJUU4EAYAuGjliZ5SPxfu+VuxaIx//9QgAOAnmY+ONFRUdwYvogickaiO6zofkxlk6jSPuSrg2WJIm9/RQhiHnNUCT5OOlqCbGsEUuCodIBH+pzTDPb/37KkLXQAAJSF97P6SJ7YtHD7f7rhvwf6jjc+8erLP4mnutH14uL44PyHUgMULwvkr5pMXuj1eesm81J/tXF6cnxAccF0eau/+2tfeu2Bz+c2Dnj2/P7rv9/fMSLxJOR4f/fRLFQ2tFgCAQSvf/cjSbZtnDx+yd36v5O+f1D7/tyqHi6xrGjhwrDEnXSfDx/4zGZY7VNF8+FSLSiG9f+OsnQ+UBHd/giA0tFmfee3UyepOiubO1/W+9t6Fnz++fMTc3txp++9XTtqcfgTC/Cz9Mz9aW3rz4cWubaW/e6Py/UNXKZo7fr7jZHXnnWsKQs0xPj/7waGrJ8536jXynQ+UPHjnHLlsyPKndpbXXhv4xQvHaxv7aYarvtL30+eO/vYn67WqqJZUQSYVxbW8JOT5UID3rm3scM0I34bhJUe7yi4OjDxKGUHZnAj9TB6KZq+1Waqv9A3/qartOXCs6TevnHr6xRP8MB+bXIaVzk6J52wMUKlKqkoFNwI5eJb0WeqGN+AYv9/RHHwpkWmlqhQII/xP6xoHDhxrAgAo5Ngj98zbeX/JiDWzRIJsXVfw7w+V4VJUEEBlTXeYw0WeF640DVhs3n/67vy9z9w1tzBx+AOtVuJPbCt9bs+GFJMKANDe43j7QN1w56ggCKcvdp262AUA0Kpk//Lg4vs2zhwhCTku+eHWuQ9tnYsgkGX5E9WddmfIUxKnm3rj41qDlnjhZxv37Cgf7sGBEBZlG1/+r03bNs3GMJQXhA8O1zfcXDeOZrhPv27q7HMBADJTtT9/fHnJrOQRtzDpid2PLF06LxUA4HBRJy92+amQ3tzeAffbn13JSNG88qtNO+5bMFzDAAAEwnmFia89venu9YVyXAIAOHG+85OjjQwbzn88mkmlRtxenvfh4XDRvD2exNcvf/d7BQcKDS0QjOFndtHKIx3LDratDJ/nlJ6imZ2XMBlTo8Fi973w1rkRwzzH8RaH3+dnRlQ7mpVrWlmajsZznY9IcJk2B0GlXGC+FXh3X9XwBoyvn3J1BV9KFclSIkL1Mo4T6lstPpIFABRkG7esKRjxYF2/NQI3lGe/9v7Fpg6r2eJt7bYXZBlC9SlBkTtW5u18oGTMriAES+alblqV99ePahiWP36+86Gt80z666tQmuHqWyw0zSEQLpiVfHt5zpj7cEyCbl1XuPfjWpvT32V29Q66kxNCHhCY9MTOB0qWzh97IyCXSR65Z35VXe+V5kGHi6w43zkrd2iJ7nRTLV02luMxDF23JKu0eMaY06xBK79rXeHXVR2CIDS2Wb0+RiEPOaCnJCif2FY6vygpVAOjTvHY/SUdvc4zl3p8JHvoZMvqRZlpYX1PI5iUjOcVJaYnqwNDVyia7ekvXtq2Ku3s5uyvcXTI38ALSKM964PGDY32TIaP4NO+a21BqEVUDGFYPsqaQRqVbPejS1LG2lbFFEjoCyEqA8z1nYvf1sCSDolMO/SSup4xAiGCqzMwIsJghyDwrrUFKxdmVF3u9ZNMeoomVEu9Rp6dpm3qsFI063SHC+NJNCo2rczThI7MwaXogpnJHx5usDp8vf1ui90XlLEUQx++e96WtQXHz3eoFXiYrxxIMirTUzQ2p5+k2NFuuSAQwrkFiUvnp0pGucGGDDYo5hclXWkeBABcbRmkGS44dug1sl/uWrXz/oVHTrUsX5geptByYbZRQWBeH+Px0SQd8qwURZHyBWnLS9LD2AMhyEnT3bW2oPZav9fPNLVbmzpsqUmq6I+gJqUNrQpfuyT7rx/VhGkjAGjx6z5ovP3TljXFxmupKrMUZRyUutGe2e4MmUA7HCmGbl33bcmDQxCYkqD61ZOryuZGZfwkkWkypYSRvREyTXv7aW9fUMY+a8NQbiMikanSECyCdwTC6565iIM9hDC4aQxfdzEjRZOTrgvzzCEINOkIJYFZHYBi2L5Bd1GOMXgXtRJXK/HMSB5aCKEEhQFjwpgjxZDi/IQxz4GCSCRISqIKw1CG4br6XCTFBmWMoohBKzdo5bPDetECLQNxuIIAwtiDS9H5RUlqZYTNF4LARcUpOo3c62ccbqqz18nxgiS6oz4wSRnLZdjykrR/HGmIplwWxUnP9xef7y8e711WlmYkGOISYjFeDFr50vlpP9gyZ1H8N+oBMMKEKZKB7VrgJce4vQMXCUMRAEAQeLe5CtzYqiAIhmuzEHQce3Wvn+nocXSZXW4vzY/1JHabw62zAgRcfWGm4gAQgeHnFkEAbi/V3uPo7nd7/fRoc2iGs9j9Ee3BJGhWqjbMAfV1eyLNdLwgWO3+li77oM3rH3VKBADoG/REs4PFpWhuhj6aedWkVySblN1mF81wgw4fxwkhzubGYLIr1dl5CbPyTAG3ZzxQEtLbl+fE1ZMURIZLctJ16lHOZxRFUkzKgmxjbrpuXmGSXiOfsq+OQzElYZwVLAkg8Jyrr8pUtA0AwJF2n3XIMYFgCkIX7ZqFZfnDp1s/P9HU1G4LyHjCdY4hhEo5NsnSHxTNfXSk/lhVR3Onrbvf7RtLxlGCojDimBKRQZtv7/7aSw3m5k77gM07+rA3eggcC780CILjEqOWAABwHO/xjT2whmKyMk4yKW9blnPhal+UNTTGS0GWoXR2Slw9SUFMesVPHl26YOZIzyQEAJMgMlwyOuog7kBEnbyo7+KLwVnXb2vgGB+KEZSrk/UPJZlhcqNMlxNNlxTN/s+fT7/7+ZXJqDeGON3kz/5w7PCpFh/JfAvMAQ2tlp88+9XlpgE6fHWn6JDJJFG6dRAIpdIJjoaTlTEC4ZY1+Xv3X2rptE+yq9HIcMnmVfnZaRHiTGIFikCVAtepx3dkF2/k+gIUU3DM9bwRytXFklYUI7yWOnZYBjKumiGRRQ7DZFn+nc+uvPVpnc/PSFDEpFesWJixenEmMZYv54W3qs7V9Y6+HkP8FPvqexc+P9FE0ZwUQ5OMyjWLM1csTJeMmt5pmnvmtVPNnfGt1mC2eH73xpmaBjPPC3IZlpuu21CeM6dgDP9/t9n19EsV/ki12Z1uyuWmQEgv9RCCIND09YFjvLNWDNy/Rh2x+5GlO3/x2eS7GkFRtnHzqryYdzu9kGtzMUUi57guY8ZvIe0tuHKGq29oYwwAkBtmopH8WwCALrPrwLEmP8mgKLKyNGPPjmWB4K3RcBz/5j8ih+5MkqZ265HKVormMAnyndX5//FQWVqyZkx73F4ax+NbC4Hnhara3nO1vTwvKAnp499b+NBdczWqsZfotdf6wVhnqCPgON7tjSpd1+OjewbcAAAUhYQcG1cee2xWibcty163JCsmXQ1n1/bSOOUPTSNQmY4wDBW15Bmvz36NY33+G34vAABEUHXyoohdCQLo7nd197sEASjl2PbvFBdkGUI9LR4/090f2cU1GXheaO91mge9AACDlvjBljnpKWNrGABgd/nDhAzGBIblG9utAX/tzBzj9s2zQ2kYANDR64xmz0zS7OXmQS5sOmCALrOr3+oFAMhxLDVRHb2bGsRKxlIM3bOjPMpktCi5a13h2rLYDw3TDggRZWJJ8GWgLhft6qbd3cGLiERBjKooMBaCn2QDWz69Vp6fGc6D2txh7eh1hno3JggA+P1MwJ5kkzIrNdyZU019f7D2aJzgBcHjowNBZjNzTWFy+FiWP3mhK5qdPElxlTXdVmcEy2mGqzjf6XSRAAC9Vp6Vqh2XIyZmMRUZKZrH7it5ZV91+DzkKFHIsR8/XBbbcWHKYBi+rdteU09EXBYlGJQpoaORgiiMsxCJnGf9AADAs6Srw2upo32DwQa4MhlXZ0ZjG4TX910uDxXmmNDtpd/4qHYyHtooCX5EDg/p9FChlDNg8+7dX8vHOeEcAhAc1wZsXormxoxLEwShtnHg6JkI9SSDjc/W9nxZ2fbdDUWhsrsEQahrHDhwvImk2UDEaE6kvKMRxEzGMlxy9/rCk9Wdl65NtkojIcN2bS9NNsU7Ripe2F3+p1+qiKblE9sW7tlRHrGZXF8owbU06wcACALvHawVOIpnvTc1kEVOcIMQGrRytRLvt3q9fubomfa8dIOCGOncsrvItz6pO3x6qI5axDLGEwOBwKhTqBRSj48esPgqznemmJS49KZnUgBgwOJ9eV/1xfrrRYV5XiBDxzBPBhRFkkxKGS4hKbbu2kBNg3nxnJHBmIE6x3/429ngCp9muNHJjMNxuMgX3z6PSyV3rMiVj/JaCwK41ND/3JtnA8khWhW+eVVelGdUQWIZ4ZiTprtnQ1FTh22SX604Oz/hzjUF+ESd77ceGJGIq9PoGzU9fNarfluDwN+YKiGiimJjHCAjRTs7L6G1y05S7NsHLvO8sG3z7GSTKjAJsRxffbnvnc8vf3WmnZBj65Zmf36imWG4/UcblYQUw9CZOabCLEOsMkYhhHmZ+rxMg9ni9ZH0q+9dICn27vWFwbw/imZPX+z++4HLpy50piQoC7ONB0800zS37+BVj4/GJOi8wsSsVO1k6mYMR4Ii8woTUxJUrV323gH3//759KP3zl9TlknIro90Djf52bGmDw7X1zb0r1iY0W/zXm0eNFu8b35cW5yfoJRLS4tTgnGmAZSEdMOy7IoLXU+/eKLyYtcdK/MWF6coCCkAgGa4lk77Z8ebjpxurW+18LyAQHjXusJ1S7LHe8IaSxlLJMi2TbO/qmw7fq5jwp2oFNIf3jVnKutsfPtBMblcmzuUFyHww4tyIRIZYYw2Nk6vkW3bPLuyptts8ZgtnpffrX7n88sapUynllE0a3P6PT7G6SEhhD/dUT47z3SsqsPJcLUN/U3tVimG7vp+aV66DkFiNsLOSFB9b9Ps2oZ+h5vs6HE8+5fKV9+/oFPJ1Crc52fsLtLjpV1eSo5Ldj+yRADwy9NtDMsdr2o/e6lbQUif2lGeMUM7HmdQOCAEc/ITNq/Ke2VfNUVz1Vf6rrVbVYTUpCekUtTpptxe2ukmfSSTnarb81j53v2XrjYPUjT790/rMAzNSNb85kdrRshYhku231mckqh69b0L7x26erCiRSHHAuOgIAgUzbk8VMA7gEB455r8Hz+8RKUYd7BTjPMNZLjkV0+u3Pz4uxOuNbdxee6WNd+WCOpvCRCRyrQ5EMGGKmAOA5Pp5dqoAj8AABDCsrmpL/7XHbt/e6Tb7CJplrSw/RbvsAZArZR9/zvF3/9OMcPyK0vTvzjZStGs188wLE8zMd6eIgjctDIXAeDplyv6LR4fyfhIxjw4VFwRQmjSEY89ULKhPNfh8pfNnXG2todmOK+fgRAysXDEDEcuw57cvkjgwVuf1jo9lMtDuTxUz7CEGRRF8jMNe3YsK8wy3Htb0YnznT1mF81wNMP5SGbMcnEKuXTXtlKvj/noSIPLSzlHuSQQBOo18gfumLVr+yLlqD1ONMQ+bSgnXf/LXSt/8ccTruiOy4ZTkGX48SNLYm5SKJJNyrvXFwWDdYw6InwZh1Do1LItawrc499AFudfjysgjMUJMx8MqhTFFKh0yPUFUak2fTXj6+e5MW6Bq1JHfL2TTJubOOsHwVW3VJEkHVbgGkKwqDjl3d/d/cEXDTUN5m6zy+YkPT5arZQaNPLsNN36ZTm3Lc0OeHd+vnN5cV5Cc6edFwQJihRlGwMziRRDy+amynEMQjB/ZnLEel1GHbFxRa7F7iNk2AivBwLhplV5Rbmm9w9dqW+xdPe7bA6SpFmNEjfpFbnpus2r8spL0qUYmmBQ/vrf1nz8VUPgzEwmlWSlagML6jD9jwZBYFG28Z7biliOz07VYjeHmshlkt3/tGT5wvRPjzW2ddnNFo/F4YcQalV4sklZlGO67/aZgc9h/szkP+zZ8NnxJpeHEsI+PwpC+n/+ecWasqzPjje1dTsGbV6r0w8h1KtlySZlTrpu4/LcRXNmTDimFcYjHM/rZ37xx+Pvfn55XH0nm5TP79mwbEGEUgQisUIQBJeH6u5322/IWK+Rp6doglvBKSZQyyYgY4pm1UrcpFekJam/KS8Jy/IDNq/Z4rEOk3GySRXRNSAIwpHTbf/5+68GrF6jjvj7b7cGU5pphjNbvIM2r83phxDq1LJkkzLJqJykuyEuSbyEDHt469wrzYO1UXutJSjy4JY5paNKvYvEDwihRiXTjLNeTPwIrC3DV1ydSiQSJCVBFduscimGpier08dTEiAa4nIwCyGYmWt6cntplPHJCISrF2d+d8NM8TtyRUQmQBzjKzauyN22eXY0LQuyDf/2w8Vi3KWIyMSIb5jUru2lW9dF/pL7px4rnztWEomIiEg0xFfGKgX+08fKVywMV5v2V0+uWrEwI65miIjc2sQ9aDnZpNz96NKi7DGy4TAJ8sjd8x7YNOubrSMvIjLdmYrcg3lFSf/y4KIRhXgkKLKhPHfHfQu+qeMNEZG4AXUa2cJZyUvmpS6cnTxmSYYY329qyrhQNPv6hzX//crJ4JVFc1Ke3b1+yip7iIhMJX6KtTv9PC8gCDTqiHgfwUyRjAEANMO9sq/6f/58GgCQZFJ+8Py9EWuaioiIREPca7gHkWLoo/fOtzr8R8+2/WHP7aKGRURixdTNxgH6rV6b05+XoQ9TRF9ERGRcTLWMRUREYo44JYqITHtEGYuITHtEGYuITHtEGYuITHtEGYuITHtEGYuITHtEGYuITHtEGYuITHtEGYuITHtEGYuITHtEGYuITHtEGYuITHtEGYuITHv+HwP6vm4WuPjFAAAAAElFTkSuQmCC" alt="PLMahanap" class="h-8 w-auto object-contain">
+        </a>
+
+        <nav aria-label="Primary" class="hidden lg:flex items-center gap-1">
+          <a href="../found-items/FoundItems.html" class="px-3 py-2 rounded font-label text-label-md text-on-surface-muted hover:text-primary hover:bg-surface-muted transition-colors whitespace-nowrap">Browse Items</a>
+          <a href="../my-reports/MyReports.html" class="px-3 py-2 rounded font-label text-label-md text-on-surface-muted hover:text-primary hover:bg-surface-muted transition-colors whitespace-nowrap">My Reports</a>
+          <a href="../my-claims/MyClaims.html" class="px-3 py-2 rounded font-label text-label-md text-on-surface-muted hover:text-primary hover:bg-surface-muted transition-colors whitespace-nowrap">My Claims</a>
+          <a href="../messages/Messages.html" class="inline-flex items-center gap-1.5 px-3 py-2 rounded font-label text-label-md text-on-surface-muted hover:text-primary hover:bg-surface-muted transition-colors whitespace-nowrap">
+            <span>Messages</span>
+            <span class="px-1.5 py-0.5 rounded-full bg-primary text-on-primary font-mono text-mono-sm leading-none">2</span>
+          </a>
+          <a href="../notifications/Notifications.html" class="inline-flex items-center gap-1.5 px-3 py-2 rounded font-label text-label-md text-on-surface-muted hover:text-primary hover:bg-surface-muted transition-colors whitespace-nowrap">
+            <span>Notifications</span>
+            <span class="px-1.5 py-0.5 rounded-full bg-accent text-on-accent font-mono text-mono-sm leading-none">3</span>
+          </a>
+        </nav>
+
+        <div class="flex items-center gap-2.5 shrink-0">
+          <a href="../report-item/ReportItem.html" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded bg-accent text-on-accent hover:opacity-90 font-label text-label-md whitespace-nowrap">+ Report Item</a>
+          <div class="relative">
+            <button type="button" onclick="document.getElementById(&#39;user-menu&#39;).classList.toggle(&#39;hidden&#39;)" aria-label="Open account menu" class="flex items-center gap-2 p-1 rounded-full border-2 border-primary transition-colors">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrARO-UkqExXq51OVOQaz8eExaVER-_qReN50uMEgLYsB3C7GUaqlBvDnffAJKMyn6IWDn-1bQxPTb-A1AHWzh5paG8TuPTLi9SvTmKjnYAKE-giSUAFLavZ4CoMSva_92Kr8tZaz4XKgcdQVi5cyHrSVPgVSOLO2NiopxOGgdBHhgNw8Ig8tifMKt1z0JHfVWxcnUv71276VWi27labbS7lyJyDTKrnuZIUN2ywTZc-zVw5AG-uwT4SeQ" alt="Maki" class="w-8 h-8 rounded-full object-cover">
+            </button>
+            <div id="user-menu" class="hidden absolute right-0 mt-2 w-48 bg-surface rounded-lg border border-outline-variant py-1.5 z-50">
+              <div class="px-3.5 py-2 border-b border-outline-variant">
+                <p class="font-label text-label-md text-on-surface">Maki</p>
+                <p class="font-body text-body-sm text-found">Verified PLM Student</p>
+              </div>
+              <a href="../profile/Profile.html" aria-current="page" class="block px-3.5 py-2 font-label text-label-md text-primary bg-primary-container">Profile</a>
+              <a href="../admin-dashboard/AdminDashboard.html" class="block px-3.5 py-2 font-label text-label-md text-on-surface hover:bg-surface-muted">Moderator Console</a>
+              <a href="../login-registration/LoginRegistration.html" class="block px-3.5 py-2 font-label text-label-md text-lost hover:bg-surface-muted border-t border-outline-variant">Log Out</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <div class="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+      <header class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <nav aria-label="Breadcrumb" class="flex items-center gap-1.5 font-body text-body-sm text-on-surface-muted"><span>Account</span><span>/</span><span class="text-on-surface font-medium">Profile</span></nav>
+          <h1 class="font-headline text-headline-sm text-on-surface mt-0.5">Profile &amp; Account Settings</h1>
+        </div>
+        <a href="../login-registration/LoginRegistration.html" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-outline-variant bg-surface text-lost hover:bg-lost-container/40 font-label text-label-md self-start sm:self-center">Sign Out</a>
+      </header>
+
+      <main class="flex-1 space-y-6">
+        <!-- Identity Card -->
+        <section class="bg-surface rounded-xl border border-outline-variant p-6 flex flex-col sm:flex-row items-center gap-6">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrARO-UkqExXq51OVOQaz8eExaVER-_qReN50uMEgLYsB3C7GUaqlBvDnffAJKMyn6IWDn-1bQxPTb-A1AHWzh5paG8TuPTLi9SvTmKjnYAKE-giSUAFLavZ4CoMSva_92Kr8tZaz4XKgcdQVi5cyHrSVPgVSOLO2NiopxOGgdBHhgNw8Ig8tifMKt1z0JHfVWxcnUv71276VWi27labbS7lyJyDTKrnuZIUN2ywTZc-zVw5AG-uwT4SeQ" alt="Maki" class="w-24 h-24 rounded-full object-cover ring-4 ring-primary-container shrink-0">
+          <div class="text-center sm:text-left space-y-1.5 flex-1 min-w-0">
+            <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+              <h2 id="profile-display-name" class="font-headline text-headline-md text-on-surface">Maki</h2>
+              <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-found-container text-on-found-container font-label text-label-sm">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="badge-check" class="lucide lucide-badge-check w-3.5 h-3.5" aria-hidden="true"><path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z"></path><path d="m9 12 2 2 4-4"></path></svg>
+                <span id="profile-header-badge">Verified • CISTM</span>
+              </span>
+            </div>
+            <p id="profile-college-subtitle" class="font-body text-body-md text-on-surface-muted">CISTM — College of Information &amp; Systems Technology Management</p>
+            <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2 pt-0.5">
+              <span class="inline-flex items-center gap-1 font-mono text-mono-sm text-primary">
+                <i data-lucide="lock" class="w-3 h-3 text-on-surface-muted" aria-hidden="true"></i>
+                <span>PLM email visible to you &amp; moderators only</span>
+              </span>
+              <span class="text-on-surface-muted hidden sm:inline">·</span>
+              <span class="font-mono text-mono-sm text-on-surface-muted">mcsantos2023@plm.edu.ph</span>
+            </div>
+          </div>
+          <input id="photo-upload" type="file" accept="image/*" class="hidden" onchange="if(this.files[0]) document.getElementById(&#39;photo-btn&#39;).textContent=&#39;Photo Updated&#39;">
+          <button id="photo-btn" type="button" onclick="document.getElementById(&#39;photo-upload&#39;).click()" class="px-4 py-2 rounded-lg border border-outline-variant font-label text-label-lg text-on-surface hover:bg-surface-muted shrink-0">Change Photo</button>
+        </section>
+
+        <!-- Public Nickname & Account Details Form -->
+        <section class="bg-surface rounded-xl border border-outline-variant p-6 space-y-5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h3 class="font-headline text-headline-sm text-on-surface">Public nickname &amp; details</h3>
+              <p class="font-body text-body-sm text-on-surface-muted mt-0.5">Other students only see your nickname, college, and verified badge. Your legal name and PLM email are visible only to you and platform moderators.</p>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <label class="flex flex-col gap-1.5">
+              <span class="font-label text-label-md text-on-surface">Public Nickname</span>
+              <input id="nickname-input" type="text" value="Maki" maxlength="24" oninput="document.getElementById(&#39;profile-display-name&#39;).textContent=this.value.trim()||&#39;Maki&#39;;document.getElementById(&#39;badge-preview-name&#39;).textContent=this.value.trim()||&#39;Maki&#39;;" class="px-3.5 py-2.5 rounded-lg bg-surface border border-outline-variant text-body-md text-on-surface focus:border-primary focus:ring-0">
+              <span class="font-body text-body-sm text-on-surface-muted">Shown publicly instead of your legal name.</span>
+            </label>
+            <label class="flex flex-col gap-1.5">
+              <span class="font-label text-label-md text-on-surface flex items-center justify-between">
+                <span>Verified Legal Name (Private)</span>
+                <span class="inline-flex items-center gap-1 font-label text-label-sm text-found"><i data-lucide="lock" class="w-3 h-3" aria-hidden="true"></i>You &amp; Moderators Only</span>
+              </span>
+              <input type="text" value="Maria Clara Santos" disabled class="px-3.5 py-2.5 rounded-lg bg-surface-muted border border-outline-variant text-body-md text-on-surface-muted">
+              <span class="font-body text-body-sm text-on-surface-muted">Hidden from other students.</span>
+            </label>
+            <label class="flex flex-col gap-1.5">
+              <span class="font-label text-label-md text-on-surface flex items-center justify-between">
+                <span>PLM Email (Private)</span>
+                <span class="inline-flex items-center gap-1 font-label text-label-sm text-on-surface-muted"><i data-lucide="lock" class="w-3 h-3" aria-hidden="true"></i>You &amp; Moderators Only</span>
+              </span>
+              <input type="email" value="mcsantos2023@plm.edu.ph" disabled class="px-3.5 py-2.5 rounded-lg bg-surface-muted border border-outline-variant text-body-md text-on-surface-muted">
+            </label>
+            <div class="flex flex-col gap-1.5 relative" id="prof-college-wrapper">
+              <label for="prof-college-search" class="font-label text-label-md text-on-surface">College</label>
+              <div class="relative flex items-center">
+                <span aria-hidden="true" class="absolute left-3.5 text-on-surface-muted pointer-events-none"><i data-lucide="search" class="w-4 h-4"></i></span>
+                <input id="prof-college-search" type="text" autocomplete="off" value="CISTM — College of Information &amp; Systems Technology Management" placeholder="Search college acronym or name..." onfocus="openProfCollegeMenu()" oninput="filterProfColleges(this.value)" class="w-full pl-10 pr-9 py-2.5 rounded-lg bg-surface border border-outline-variant text-body-md text-on-surface focus:border-primary focus:ring-0">
+                <button type="button" onclick="toggleProfCollegeMenu()" aria-label="Toggle college list" class="absolute right-3 text-on-surface-muted hover:text-on-surface">
+                  <i data-lucide="chevron-down" class="w-4 h-4" aria-hidden="true"></i>
+                </button>
+              </div>
+              <ul id="prof-college-list" role="listbox" aria-label="PLM Colleges" class="hidden absolute left-0 right-0 top-full mt-1 max-h-56 overflow-y-auto bg-surface border border-outline-variant rounded-lg py-1 z-30">
+                <li><button type="button" onclick="selectProfCollege(&#39;CISTM&#39;, &#39;CISTM — College of Information &amp; Systems Technology Management&#39;)" class="prof-college-opt w-full text-left px-3.5 py-2 text-body-sm text-on-surface hover:bg-primary-container/50"><span class="font-mono font-medium text-primary">CISTM</span> — College of Information &amp; Systems Technology Management</button></li>
+                <li><button type="button" onclick="selectProfCollege(&#39;CTHM&#39;, &#39;CTHM — College of Tourism and Hospitality Management&#39;)" class="prof-college-opt w-full text-left px-3.5 py-2 text-body-sm text-on-surface hover:bg-primary-container/50"><span class="font-mono font-medium text-primary">CTHM</span> — College of Tourism and Hospitality Management</button></li>
+                <li><button type="button" onclick="selectProfCollege(&#39;CHASS&#39;, &#39;CHASS — College of Humanities and Social Science&#39;)" class="prof-college-opt w-full text-left px-3.5 py-2 text-body-sm text-on-surface hover:bg-primary-container/50"><span class="font-mono font-medium text-primary">CHASS</span> — College of Humanities and Social Science</button></li>
+                <li><button type="button" onclick="selectProfCollege(&#39;CASBE&#39;, &#39;CASBE — College of Architecture and Sustainable Built Environments&#39;)" class="prof-college-opt w-full text-left px-3.5 py-2 text-body-sm text-on-surface hover:bg-primary-container/50"><span class="font-mono font-medium text-primary">CASBE</span> — College of Architecture and Sustainable Built Environments</button></li>
+                <li><button type="button" onclick="selectProfCollege(&#39;CM&#39;, &#39;CM — College of Medicine&#39;)" class="prof-college-opt w-full text-left px-3.5 py-2 text-body-sm text-on-surface hover:bg-primary-container/50"><span class="font-mono font-medium text-primary">CM</span> — College of Medicine</button></li>
+                <li><button type="button" onclick="selectProfCollege(&#39;CN&#39;, &#39;CN — College of Nursing&#39;)" class="prof-college-opt w-full text-left px-3.5 py-2 text-body-sm text-on-surface hover:bg-primary-container/50"><span class="font-mono font-medium text-primary">CN</span> — College of Nursing</button></li>
+                <li><button type="button" onclick="selectProfCollege(&#39;CPT&#39;, &#39;CPT — College of Physical Therapy&#39;)" class="prof-college-opt w-full text-left px-3.5 py-2 text-body-sm text-on-surface hover:bg-primary-container/50"><span class="font-mono font-medium text-primary">CPT</span> — College of Physical Therapy</button></li>
+                <li><button type="button" onclick="selectProfCollege(&#39;CE&#39;, &#39;CE — College of Engineering&#39;)" class="prof-college-opt w-full text-left px-3.5 py-2 text-body-sm text-on-surface hover:bg-primary-container/50"><span class="font-mono font-medium text-primary">CE</span> — College of Engineering</button></li>
+                <li><button type="button" onclick="selectProfCollege(&#39;CS&#39;, &#39;CS — College of Science&#39;)" class="prof-college-opt w-full text-left px-3.5 py-2 text-body-sm text-on-surface hover:bg-primary-container/50"><span class="font-mono font-medium text-primary">CS</span> — College of Science</button></li>
+                <li><button type="button" onclick="selectProfCollege(&#39;CA&#39;, &#39;CA — College of Accountancy&#39;)" class="prof-college-opt w-full text-left px-3.5 py-2 text-body-sm text-on-surface hover:bg-primary-container/50"><span class="font-mono font-medium text-primary">CA</span> — College of Accountancy</button></li>
+                <li><button type="button" onclick="selectProfCollege(&#39;CED&#39;, &#39;CED — College of Education&#39;)" class="prof-college-opt w-full text-left px-3.5 py-2 text-body-sm text-on-surface hover:bg-primary-container/50"><span class="font-mono font-medium text-primary">CED</span> — College of Education</button></li>
+                <li><button type="button" onclick="selectProfCollege(&#39;CBA&#39;, &#39;CBA — College of Business Administration&#39;)" class="prof-college-opt w-full text-left px-3.5 py-2 text-body-sm text-on-surface hover:bg-primary-container/50"><span class="font-mono font-medium text-primary">CBA</span> — College of Business Administration</button></li>
+                <li><button type="button" onclick="selectProfCollege(&#39;CL&#39;, &#39;CL — College of Law&#39;)" class="prof-college-opt w-full text-left px-3.5 py-2 text-body-sm text-on-surface hover:bg-primary-container/50"><span class="font-mono font-medium text-primary">CL</span> — College of Law</button></li>
+                <li><button type="button" onclick="selectProfCollege(&#39;CPA&#39;, &#39;CPA — College of Public Administration&#39;)" class="prof-college-opt w-full text-left px-3.5 py-2 text-body-sm text-on-surface hover:bg-primary-container/50"><span class="font-mono font-medium text-primary">CPA</span> — College of Public Administration</button></li>
+              </ul>
+            </div>
+            <label class="flex flex-col gap-1.5 sm:col-span-2">
+              <span class="font-label text-label-md text-on-surface">Preferred Pickup / Contact</span>
+              <select class="px-3.5 py-2.5 rounded-lg bg-surface border border-outline-variant text-body-md text-on-surface">
+                <option>PLM Email &amp; In-App Alerts</option>
+                <option>In-App Alerts Only</option>
+              </select>
+            </label>
+          </div>
+          <div class="flex justify-end">
+            <button type="button" onclick="this.textContent=&#39;Changes Saved&#39;; setTimeout(() =&gt; this.textContent=&#39;Save Changes&#39;, 2000)" class="px-5 py-2.5 rounded-lg bg-primary text-on-primary hover:bg-primary-hover font-label text-label-lg">Save Changes</button>
+          </div>
+        </section>
+
+        <!-- Verification & Public Badge -->
+        <section class="bg-surface rounded-xl border border-outline-variant p-6 space-y-5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 class="font-headline text-headline-sm text-on-surface">Identity verification</h3>
+              <p class="font-body text-body-sm text-on-surface-muted mt-0.5">Verify via your @plm.edu.ph email so others trust your nickname. Student numbers are never collected on this independent platform.</p>
+            </div>
+            <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-surface-muted border border-outline-variant self-start sm:self-center shrink-0">
+              <span class="font-body text-body-sm text-on-surface-muted">Public preview:</span>
+              <span id="badge-preview-name" class="font-title text-title-md text-on-surface">Maki</span>
+              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-found-container text-on-found-container font-label text-label-sm">
+                <i data-lucide="badge-check" class="w-3 h-3" aria-hidden="true"></i>
+                <span id="badge-preview-college">Verified • CISTM</span>
+              </span>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="rounded-lg border border-outline-variant p-4 flex items-center justify-between gap-3">
+              <div class="flex items-start gap-3">
+                <span class="w-9 h-9 rounded-lg bg-found-container text-on-found-container flex items-center justify-center shrink-0">
+                  <i data-lucide="mail-check" class="w-4 h-4" aria-hidden="true"></i>
+                </span>
+                <div>
+                  <p class="font-title text-title-md text-on-surface">PLM Institutional Email</p>
+                  <p class="font-body text-body-sm text-on-surface-muted mt-0.5"><span class="font-mono text-mono-sm text-on-surface">mcsantos2023@plm.edu.ph</span> · Private</p>
+                </div>
+              </div>
+              <span class="px-2.5 py-0.5 rounded-full bg-found-container text-on-found-container font-label text-label-sm shrink-0">Verified</span>
+            </div>
+
+            <div class="rounded-lg border border-outline-variant p-4 flex items-center justify-between gap-3">
+              <div class="flex items-start gap-3">
+                <span class="w-9 h-9 rounded-lg bg-found-container text-on-found-container flex items-center justify-center shrink-0">
+                  <i data-lucide="shield-check" class="w-4 h-4" aria-hidden="true"></i>
+                </span>
+                <div>
+                  <p class="font-title text-title-md text-on-surface">Public Nickname &amp; College</p>
+                  <p id="verification-college-summary" class="font-body text-body-sm text-on-surface-muted mt-0.5">Maki · CISTM</p>
+                </div>
+              </div>
+              <span class="px-2.5 py-0.5 rounded-full bg-found-container text-on-found-container font-label text-label-sm shrink-0">Active</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Account Settings -->
+        <section class="bg-surface rounded-xl border border-outline-variant p-6 space-y-4">
+          <h3 class="font-headline text-headline-sm text-on-surface">Notification preferences</h3>
+          <label class="flex items-center justify-between py-2 cursor-pointer">
+            <div>
+              <p class="font-title text-title-md text-on-surface">Claim &amp; verification updates</p>
+              <p class="font-body text-body-sm text-on-surface-muted">Notify me when a finder or owner responds to my ownership verification</p>
+            </div>
+            <input type="checkbox" checked class="rounded border-outline text-primary focus:ring-primary w-5 h-5">
+          </label>
+          <label class="flex items-center justify-between py-2 cursor-pointer border-t border-outline-variant">
+            <div>
+              <p class="font-title text-title-md text-on-surface">Smart item match alerts</p>
+              <p class="font-body text-body-sm text-on-surface-muted">Alert me when a found item matches my lost report category</p>
+            </div>
+            <input type="checkbox" checked class="rounded border-outline text-primary focus:ring-primary w-5 h-5">
+          </label>
+        </section>
+      </main>
+    </div>
+
+    <!-- Footer -->
+    <footer class="bg-primary text-on-primary py-5 px-4 sm:px-6 lg:px-8">
+      <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-body-sm">
+        <span>PLMahanap · Independent Student-Built Platform · Not officially affiliated with PLM.</span>
+        <a href="../found-items/FoundItems.html" class="font-label text-accent hover:underline">Browse Found Items →</a>
+      </div>
+    </footer>
+  </div>
+  <script>
+    function openProfCollegeMenu() {
+      document.getElementById('prof-college-list').classList.remove('hidden');
+    }
+    function toggleProfCollegeMenu() {
+      document.getElementById('prof-college-list').classList.toggle('hidden');
+    }
+    function filterProfColleges(query) {
+      const q = query.trim().toLowerCase();
+      const list = document.getElementById('prof-college-list');
+      list.classList.remove('hidden');
+      list.querySelectorAll('.prof-college-opt').forEach((btn) => {
+        btn.parentElement.classList.toggle('hidden', q && !btn.textContent.toLowerCase().includes(q));
+      });
+    }
+    function selectProfCollege(acronym, fullLabel) {
+      document.getElementById('prof-college-search').value = fullLabel;
+      document.getElementById('profile-header-badge').textContent = 'Verified • ' + acronym;
+      document.getElementById('badge-preview-college').textContent = 'Verified • ' + acronym;
+      document.getElementById('profile-college-subtitle').textContent = fullLabel;
+      const nick = document.getElementById('nickname-input').value.trim() || 'Maki';
+      document.getElementById('verification-college-summary').textContent = nick + ' · ' + acronym;
+      document.getElementById('prof-college-list').classList.add('hidden');
+    }
+    document.addEventListener('click', (e) => {
+      const wrap = document.getElementById('prof-college-wrapper');
+      if (wrap && !wrap.contains(e.target)) {
+        document.getElementById('prof-college-list').classList.add('hidden');
+      }
+    });
+  </script>
+</body></html>

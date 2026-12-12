@@ -1,0 +1,357 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, BadgeCheck, ChevronDown, Eye, EyeOff, Lock, Mail, Search, ShieldCheck } from 'lucide-react';
+import { apiFetch } from '../api/client.ts';
+import { useAuth } from '../context/AuthContext.tsx';
+import { useRouter } from '../context/RouterContext.tsx';
+import { PLM_COLLEGES } from '../shared/domain.ts';
+
+export function RegisterPage() {
+  const { navigate } = useRouter();
+  const { setPendingOtpContext } = useAuth();
+
+  const [fullName, setFullName] = useState('');
+  const [nickname, setNickname] = useState('');
+  const [collegeQuery, setCollegeQuery] = useState('');
+  const [selectedCollege, setSelectedCollege] = useState('');
+  const [collegeMenuOpen, setCollegeMenuOpen] = useState(false);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPass, setShowPass] = useState(false);
+  const [agreed, setAgreed] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  const collegeWrapRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const onDocClick = (e: MouseEvent) => {
+      if (collegeWrapRef.current && !collegeWrapRef.current.contains(e.target as Node)) {
+        setCollegeMenuOpen(false);
+      }
+    };
+    document.addEventListener('click', onDocClick);
+    return () => document.removeEventListener('click', onDocClick);
+  }, []);
+
+  const filteredColleges = PLM_COLLEGES.filter((c) => {
+    const q = collegeQuery.trim().toLowerCase();
+    return !q || c.label.toLowerCase().includes(q);
+  });
+
+  const handleRegister = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    const typedCollege = collegeQuery.trim().toLowerCase();
+    const matchedCollege =
+      selectedCollege ||
+      PLM_COLLEGES.find(
+        (c) =>
+          c.code.toLowerCase() === typedCollege ||
+          c.name.toLowerCase() === typedCollege ||
+          c.label.toLowerCase() === typedCollege
+      )?.code ||
+      '';
+    if (!matchedCollege) {
+      setError('Please choose your PLM college from the list.');
+      return;
+    }
+    if (!agreed) {
+      setError('Please agree to the Privacy Policy & Terms.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const res = await apiFetch<{ email: string; devOtp?: string }>('/api/auth/register', {
+        method: 'POST',
+        body: JSON.stringify({
+          fullName,
+          nickname,
+          college: matchedCollege,
+          email,
+          password,
+        }),
+      });
+      setPendingOtpContext(res.email, res.devOtp ?? null);
+      navigate('/verify-email');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to register.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col lg:flex-row bg-background text-on-background">
+      {/* Left Brand Panel */}
+      <aside className="relative lg:w-5/12 bg-primary text-on-primary p-8 lg:p-12 flex flex-col justify-between gap-8 overflow-hidden">
+        <img
+          src="/assets/images/plm-facade.png"
+          alt="Pamantasan ng Lungsod ng Maynila main campus facade"
+          className="absolute inset-0 w-full h-full object-cover object-center"
+        />
+        <div className="absolute inset-0 bg-primary/85" />
+        <a
+          href="/"
+          onClick={(e) => {
+            e.preventDefault();
+            navigate('/');
+          }}
+          className="relative z-10 inline-flex items-center gap-3 self-start"
+        >
+          <span className="inline-flex items-center px-3 py-1.5 rounded-lg bg-surface">
+            <img src="/assets/images/plmahanap-logo.png" alt="PLMahanap" className="h-7 w-auto object-contain" />
+          </span>
+        </a>
+
+        <div className="relative z-10 space-y-4 max-w-md">
+          <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-accent text-on-accent font-label text-label-md">
+            PLM Community Portal
+          </span>
+          <h1 className="font-headline text-headline-lg-mobile lg:text-headline-lg text-balance">
+            A Campus That Cares, A Community That Shares.
+          </h1>
+          <p className="font-body text-body-lg opacity-90 text-pretty">
+            Create your verified student account with your @plm.edu.ph email to post lost or found items, unblur
+            sensitive photos, and message finders directly.
+          </p>
+        </div>
+
+        <div className="relative z-10 bg-primary/90 rounded-lg p-4 border border-on-primary/20 flex items-center gap-3 max-w-md">
+          <ShieldCheck className="w-5 h-5 text-accent shrink-0" />
+          <p className="font-body text-body-sm opacity-90 text-balance">
+            PLMahanap is an independent student-built platform and is not officially affiliated with Pamantasan ng Lungsod ng Maynila (PLM).
+          </p>
+        </div>
+      </aside>
+
+      {/* Right Registration Card */}
+      <main className="flex-1 flex items-center justify-center p-6 sm:p-10 lg:p-16">
+        <div className="w-full max-w-md">
+          <div className="bg-surface rounded-xl border border-outline-variant p-6 sm:p-8">
+            <div role="tablist" aria-label="Authentication mode" className="grid grid-cols-2 gap-1 p-1 rounded-md bg-surface-muted mb-6">
+              <a
+                href="/login"
+                role="tab"
+                aria-selected="false"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigate('/login');
+                }}
+                className="py-2 rounded font-label text-label-lg text-on-surface-muted hover:text-primary text-center transition-colors duration-state-change"
+              >
+                Sign In
+              </a>
+              <span
+                role="tab"
+                aria-selected="true"
+                className="py-2 rounded font-label text-label-lg bg-surface text-primary border border-outline-variant text-center"
+              >
+                Register
+              </span>
+            </div>
+
+            <form onSubmit={handleRegister} className="space-y-4">
+              <div className="mb-2">
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-found-container text-on-found-container font-label text-label-sm mb-2">
+                  <BadgeCheck className="w-3.5 h-3.5" />
+                  <span>Exclusive @plm.edu.ph Verification</span>
+                </div>
+                <h2 className="font-headline text-headline-md text-on-surface">Create student account</h2>
+                <p className="font-body text-body-md text-on-surface-muted">
+                  Register with your PLM student details. You can use a nickname publicly.
+                </p>
+              </div>
+
+              {error && (
+                <div className="rounded-lg border border-lost/30 bg-lost-container px-3.5 py-2.5 text-body-sm text-on-lost-container font-medium">
+                  {error}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="flex flex-col gap-1.5">
+                  <span className="font-label text-label-md text-on-surface">Full Name (Private)</span>
+                  <input
+                    type="text"
+                    required
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder="Maria Clara Santos"
+                    className="w-full px-3.5 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface placeholder:text-on-surface-muted focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none"
+                  />
+                </label>
+                <label className="flex flex-col gap-1.5">
+                  <span className="font-label text-label-md text-on-surface">Public Nickname</span>
+                  <input
+                    type="text"
+                    required
+                    maxLength={24}
+                    value={nickname}
+                    onChange={(e) => setNickname(e.target.value)}
+                    placeholder="Maki"
+                    className="w-full px-3.5 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface placeholder:text-on-surface-muted focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none"
+                  />
+                </label>
+              </div>
+
+              <div className="flex flex-col gap-1.5 relative" ref={collegeWrapRef}>
+                <label htmlFor="reg-college-search" className="font-label text-label-md text-on-surface">
+                  College
+                </label>
+                <div className="relative flex items-center">
+                  <span aria-hidden="true" className="absolute left-3.5 text-on-surface-muted pointer-events-none">
+                    <Search className="w-4 h-4" />
+                  </span>
+                  <input
+                    id="reg-college-search"
+                    type="text"
+                    autoComplete="off"
+                    value={collegeQuery}
+                    placeholder="Search college acronym or name (e.g., CISTM)..."
+                    onFocus={() => setCollegeMenuOpen(true)}
+                    onChange={(e) => {
+                      setCollegeQuery(e.target.value);
+                      setSelectedCollege('');
+                      setCollegeMenuOpen(true);
+                    }}
+                    className="w-full pl-10 pr-9 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface placeholder:text-on-surface-muted focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setCollegeMenuOpen((v) => !v)}
+                    aria-label="Toggle college list"
+                    className="absolute right-3 text-on-surface-muted hover:text-on-surface"
+                  >
+                    <ChevronDown className="w-4 h-4" />
+                  </button>
+                </div>
+
+                {collegeMenuOpen && (
+                  <ul
+                    role="listbox"
+                    aria-label="PLM Colleges"
+                    className="absolute left-0 right-0 top-full mt-1 max-h-56 overflow-y-auto bg-surface border border-outline-variant rounded-lg py-1 z-30"
+                  >
+                    {filteredColleges.map((c) => (
+                      <li key={c.code}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedCollege(c.code);
+                            setCollegeQuery(c.label);
+                            setCollegeMenuOpen(false);
+                          }}
+                          className="w-full text-left px-3.5 py-2 text-body-sm text-on-surface hover:bg-primary-container/50"
+                        >
+                          <span className="font-mono font-medium text-primary">{c.code}</span> — {c.name}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              <label className="flex flex-col gap-1.5">
+                <span className="font-label text-label-md text-on-surface">PLM Institutional Email</span>
+                <div className="relative flex items-center">
+                  <span aria-hidden="true" className="absolute left-3.5 text-on-surface-muted pointer-events-none">
+                    <Mail className="w-4 h-4" />
+                  </span>
+                  <input
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="mcsantos2023@plm.edu.ph"
+                    className="w-full pl-10 pr-3.5 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface placeholder:text-on-surface-muted focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none"
+                  />
+                </div>
+                <span className="font-body text-body-sm text-on-surface-muted">
+                  Only you and platform moderators can view your PLM email.
+                </span>
+              </label>
+
+              <label className="flex flex-col gap-1.5">
+                <span className="font-label text-label-md text-on-surface">Password</span>
+                <div className="relative flex items-center">
+                  <span aria-hidden="true" className="absolute left-3.5 text-on-surface-muted pointer-events-none">
+                    <Lock className="w-4 h-4" />
+                  </span>
+                  <input
+                    type={showPass ? 'text' : 'password'}
+                    required
+                    minLength={8}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Minimum 8 characters"
+                    className="w-full pl-10 pr-10 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface placeholder:text-on-surface-muted focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPass((v) => !v)}
+                    aria-label="Toggle password visibility"
+                    className="absolute right-3 text-on-surface-muted hover:text-on-surface"
+                  >
+                    {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </label>
+
+              <label className="flex items-start gap-2.5 p-3 rounded-lg bg-surface-muted border border-outline-variant cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={agreed}
+                  onChange={(e) => setAgreed(e.target.checked)}
+                  required
+                  className="mt-0.5 rounded border-outline text-primary focus:ring-primary shrink-0"
+                />
+                <span className="font-body text-body-sm text-on-surface-muted">
+                  I agree to the <span className="font-medium text-on-surface">Privacy Policy &amp; Terms</span>. I
+                  understand that PLMahanap collects <span className="font-medium text-on-surface">no student numbers</span>{' '}
+                  and that all uploaded item photos are{' '}
+                  <span className="font-medium text-on-surface">permanently purged 7 days after a ticket is marked Returned</span>.
+                </span>
+              </label>
+
+              <button
+                type="submit"
+                disabled={submitting}
+                className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded bg-primary text-on-primary hover:bg-primary-hover transition-colors duration-state-change disabled:opacity-60"
+              >
+                <span className="font-label text-label-lg">
+                  {submitting ? 'Creating Account...' : 'Create Student Account'}
+                </span>
+              </button>
+
+              <div className="pt-4 border-t border-outline-variant flex items-center justify-between text-body-sm">
+                <a
+                  href="/"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    navigate('/');
+                  }}
+                  className="font-label text-label-md text-on-surface-muted hover:text-primary flex items-center gap-1"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" /> Back to Home
+                </a>
+                <a
+                  href="/login"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    navigate('/login');
+                  }}
+                  className="font-label text-label-md text-primary hover:underline"
+                >
+                  Already have an account? Sign In
+                </a>
+              </div>
+            </form>
+          </div>
+          <p className="font-body text-body-sm text-on-surface-muted text-center mt-4 text-balance">
+            PLMahanap is an independent student-run platform and is not officially affiliated with PLM.
+          </p>
+        </div>
+      </main>
+    </div>
+  );
+}

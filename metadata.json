@@ -1,0 +1,6 @@
+{
+  "name": "PLMahanap",
+  "description": "A Campus That Cares, A Community That Shares. Independent student-built Lost & Found web application for the Pamantasan ng Lungsod ng Maynila (PLM) community.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

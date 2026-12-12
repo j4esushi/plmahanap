@@ -1,0 +1,244 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Map Pin Modal — PLMahanap</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#0B192C',
+        'on-primary': '#FFFFFF',
+        'primary-hover': '#132743',
+        'primary-container': '#E8EEF5',
+        'on-primary-container': '#0B192C',
+        'accent': '#E5A91A',
+        'on-accent': '#0B192C',
+        'accent-container': '#FEF3C7',
+        'on-accent-container': '#451A03',
+        'background': '#F7F8FA',
+        'on-background': '#0B192C',
+        'surface': '#FFFFFF',
+        'on-surface': '#0B192C',
+        'surface-muted': '#F1F5F9',
+        'on-surface-muted': '#475569',
+        'outline': '#CBD5E1',
+        'outline-variant': '#E2E6EC',
+        'lost': '#B91C1C',
+        'on-lost': '#FFFFFF',
+        'lost-container': '#FEE2E2',
+        'on-lost-container': '#7F1D1D',
+        'found': '#15803D',
+        'on-found': '#FFFFFF',
+        'found-container': '#DCFCE7',
+        'on-found-container': '#14532D',
+        'pending': '#B45309',
+        'on-pending': '#FFFFFF',
+        'pending-container': '#FEF3C7',
+        'on-pending-container': '#78350F',
+        'review': '#1D4ED8',
+        'on-review': '#FFFFFF',
+        'review-container': '#DBEAFE',
+        'on-review-container': '#1E3A8A',
+        'returned': '#0B192C',
+        'on-returned': '#FFFFFF',
+        'returned-container': '#E8EEF5',
+        'on-returned-container': '#0B192C',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['44px', { lineHeight: '52px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['30px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg-mobile': ['26px', { lineHeight: '32px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-md': ['24px', { lineHeight: '32px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'headline-sm': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.25px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;family=Plus+Jakarta+Sans:wght@500;600;700&amp;display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>document.addEventListener('DOMContentLoaded', () => lucide.createIcons());</script>
+</head>
+<body class="bg-background text-on-background font-body antialiased">
+  <!-- Modal Overlay over Report Item -->
+  <div class="min-h-[1024px] relative flex items-center justify-center p-4 sm:p-6 overflow-hidden" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <iframe src="../report-item/ReportItem.html" title="Underlying Report Item Screen" aria-hidden="true" tabindex="-1" class="fixed inset-0 w-full h-full border-0 pointer-events-none select-none"></iframe>
+    <div aria-hidden="true" style="background-color: rgba(11, 25, 44, 0.65);" class="fixed inset-0"></div>
+    <div role="dialog" aria-modal="true" aria-labelledby="map-modal-title" class="relative z-10 bg-surface rounded-xl border border-outline-variant max-w-3xl w-full overflow-hidden">
+
+      <!-- Modal Header -->
+      <header class="px-6 py-4 border-b border-outline-variant flex items-center justify-between gap-4">
+        <div class="flex items-center gap-3">
+          <span class="w-9 h-9 rounded-md bg-primary-container text-on-primary-container flex items-center justify-center shrink-0">
+            <i data-lucide="map-pin" class="w-5 h-5" aria-hidden="true"></i>
+          </span>
+          <div>
+            <h1 id="map-modal-title" class="font-headline text-headline-sm text-on-surface">Pinpoint PLM Location</h1>
+            <p class="font-body text-body-sm text-on-surface-muted">Click anywhere on the PLM Intramuros campus map or choose a building below.</p>
+          </div>
+        </div>
+        <a href="../report-item/ReportItem.html" aria-label="Close modal" class="w-9 h-9 rounded-full hover:bg-surface-muted flex items-center justify-center text-on-surface-muted">
+          <i data-lucide="x" class="w-5 h-5" aria-hidden="true"></i>
+        </a>
+      </header>
+
+      <!-- Realistic Interactive PLM Campus Map -->
+      <div class="p-5 sm:p-6 space-y-4">
+        <div id="map-stage" onclick="dropPinAtClick(event)" class="relative rounded-xl border border-outline-variant overflow-hidden bg-surface-muted cursor-crosshair select-none">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrDtyIL8HIIKXfoV0JjjOW6rYZ0CNxuGwx8p0I6iHOWtXQ7mglfh9oInrbHtjXgY9Yoflc7gP2pztvqPXiCWH4LpFWeB9vYjanSETJb9X0pz7BBsQgb2nqbwGSjUfw31vJWIIX74exerP8qBVOPHJbIbO2VL0RDCJCv3uwF9lFrkdD5ii6muZMVa8rh211wcN_JOypBAaKsgavQFs3GKE1LuC7uyHT_88gENxQ7ZJ-Gug5V2mdtKlZ29xg" alt="Realistic Pamantasan ng Lungsod ng Maynila Campus Map" class="w-full h-auto block pointer-events-none">
+
+          <!-- Interactive Dropped Pin -->
+          <div id="active-pin" style="left: 52%; top: 88%;" class="absolute -translate-x-1/2 -translate-y-full pointer-events-none transition-all duration-state-change">
+            <div class="flex flex-col items-center">
+              <span id="pin-tooltip" class="mb-1 px-2.5 py-1 rounded bg-primary text-on-primary font-label text-label-sm whitespace-nowrap">Gusaling Villegas</span>
+              <span class="w-8 h-8 rounded-full bg-accent border-2 border-primary text-on-accent flex items-center justify-center">
+                <i data-lucide="map-pin" class="w-4 h-4" aria-hidden="true"></i>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Quick-Select Real PLM Buildings -->
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="font-label text-label-sm text-on-surface-muted mr-1">Quick Pin:</span>
+          <button type="button" onclick="setPin(52, 88, &#39;GV&#39;, true, this)" class="bld-btn px-3 py-1 rounded-full bg-primary text-on-primary font-label text-label-sm">Gusaling Villegas (GV)</button>
+          <button type="button" onclick="setPin(74, 80, &#39;GK&#39;, true, this)" class="bld-btn px-3 py-1 rounded-full bg-surface-muted hover:bg-primary-container text-on-surface font-label text-label-sm">Gusaling Katipunan (GK)</button>
+          <button type="button" onclick="setPin(62, 17, &#39;GL&#39;, true, this)" class="bld-btn px-3 py-1 rounded-full bg-surface-muted hover:bg-primary-container text-on-surface font-label text-label-sm">Gusaling Lacson (GL)</button>
+          <button type="button" onclick="setPin(82, 50, &#39;GB&#39;, true, this)" class="bld-btn px-3 py-1 rounded-full bg-surface-muted hover:bg-primary-container text-on-surface font-label text-label-sm">Gusaling Bagatsing (GB)</button>
+          <button type="button" onclick="setPin(22, 54, &#39;GA&#39;, true, this)" class="bld-btn px-3 py-1 rounded-full bg-surface-muted hover:bg-primary-container text-on-surface font-label text-label-sm">Gusaling Atienza (GA)</button>
+          <button type="button" onclick="setPin(45, 58, &#39;Library&#39;, true, this)" class="bld-btn px-3 py-1 rounded-full bg-surface-muted hover:bg-primary-container text-on-surface font-label text-label-sm">Library</button>
+          <button type="button" onclick="setPin(79, 17, &#39;Gym&#39;, true, this)" class="bld-btn px-3 py-1 rounded-full bg-surface-muted hover:bg-primary-container text-on-surface font-label text-label-sm">Gym</button>
+          <button type="button" onclick="setPin(57, 83, &#39;Canteen&#39;, false, this)" class="bld-btn px-3 py-1 rounded-full bg-surface-muted hover:bg-primary-container text-on-surface font-label text-label-sm">Canteen</button>
+        </div>
+
+        <!-- Multi-Story Floor & Landmark Precision Sub-Panel -->
+        <div id="floor-precision-panel" class="rounded-lg border border-outline-variant bg-surface-muted/50 p-4 space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <span class="font-label text-label-md text-on-surface flex items-center gap-1.5">
+              <i data-lucide="layers" class="w-4 h-4 text-primary" aria-hidden="true"></i>
+              <span>Floor &amp; Landmark Precision</span>
+            </span>
+            <span id="combined-location-preview" class="font-mono text-mono-sm px-2.5 py-0.5 rounded bg-surface border border-outline-variant text-primary self-start sm:self-auto">GV • 3rd Floor • Near Room 304 / East Hallway</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label id="floor-select-wrap" class="flex flex-col gap-1">
+              <span class="font-label text-label-sm text-on-surface-muted">Floor Level</span>
+              <select id="floor-select" onchange="updateCombined()" class="px-3 py-2 rounded bg-surface border border-outline-variant text-body-md text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/20">
+                <option value="Ground Floor">Ground Floor</option>
+                <option value="2nd Floor">2nd Floor</option>
+                <option value="3rd Floor" selected>3rd Floor</option>
+                <option value="4th Floor">4th Floor</option>
+                <option value="5th Floor">5th Floor</option>
+              </select>
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="font-label text-label-sm text-on-surface-muted">Specific Room or Landmark</span>
+              <input id="landmark-input" oninput="updateCombined()" type="text" value="Near Room 304 / East Hallway" placeholder="e.g., Near Room 304 / East Hallway" class="px-3 py-2 rounded bg-surface border border-outline-variant text-body-md text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/20">
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <!-- Modal Footer -->
+      <footer class="px-6 py-4 bg-surface-muted/50 border-t border-outline-variant flex items-center justify-end gap-3">
+        <a href="../report-item/ReportItem.html" class="px-4 py-2 rounded border border-outline-variant bg-surface font-label text-label-lg text-on-surface hover:bg-surface-muted">Cancel</a>
+        <a href="../report-item/ReportItem.html" class="inline-flex items-center gap-2 px-5 py-2 rounded bg-primary text-on-primary hover:bg-primary-hover font-label text-label-lg">
+          <i data-lucide="check" class="w-4 h-4" aria-hidden="true"></i>
+          <span>Confirm Pin Location</span>
+        </a>
+      </footer>
+    </div>
+  </div>
+
+  <script>
+    let currentBld = 'GV';
+    let isMultiStory = true;
+    function updateCombined() {
+      const floor = document.getElementById('floor-select').value;
+      const landmark = document.getElementById('landmark-input').value.trim() || 'Main Area';
+      const combined = isMultiStory ? `${currentBld} • ${floor} • ${landmark}` : `${currentBld} • ${landmark}`;
+      document.getElementById('combined-location-preview').textContent = combined;
+      document.getElementById('pin-tooltip').textContent = isMultiStory ? `${currentBld} · ${floor}` : currentBld;
+    }
+    function setPin(xPct, yPct, bldCode, multi, btn) {
+      currentBld = bldCode;
+      isMultiStory = multi;
+      const pin = document.getElementById('active-pin');
+      pin.style.left = xPct + '%';
+      pin.style.top = yPct + '%';
+      document.getElementById('floor-select-wrap').classList.toggle('hidden', !multi);
+      if (btn) {
+        document.querySelectorAll('.bld-btn').forEach(b => {
+          b.classList.remove('bg-primary', 'text-on-primary');
+          b.classList.add('bg-surface-muted', 'text-on-surface');
+        });
+        btn.classList.add('bg-primary', 'text-on-primary');
+        btn.classList.remove('bg-surface-muted', 'text-on-surface');
+      }
+      updateCombined();
+    }
+    function dropPinAtClick(e) {
+      const stage = document.getElementById('map-stage');
+      const rect = stage.getBoundingClientRect();
+      const xPct = Math.round(((e.clientX - rect.left) / rect.width) * 100);
+      const yPct = Math.round(((e.clientY - rect.top) / rect.height) * 100);
+      setPin(xPct, yPct, `Custom Pin (${xPct}%, ${yPct}%)`, false, null);
+    }
+  </script>
+
+
+</body></html>

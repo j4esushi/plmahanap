@@ -1,0 +1,16 @@
+node_modules
+data
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+.playwright-cli
+.aistudio
+.env
+.env.*
+!.env.example
+dist
+.vercel
+*.log
+walkthrough.md
