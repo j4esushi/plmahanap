@@ -491,6 +491,18 @@ export async function connectPostgresPool<T extends PoolLike>(
     return pool;
   } catch (err) {
     await pool.end().catch(() => {});
+    const code = err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : '';
+    if (
+      code === 'SELF_SIGNED_CERT_IN_CHAIN' ||
+      code === 'UNABLE_TO_VERIFY_LEAF_SIGNATURE' ||
+      code === 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY' ||
+      code === 'DEPTH_ZERO_SELF_SIGNED_CERT'
+    ) {
+      throw new Error(
+        `Configuration error: PostgreSQL TLS certificate could not be verified (${code}). ` +
+          'Set SUPABASE_DB_CA_CERT to the Supabase root CA (Dashboard → Database → SSL Configuration → Download certificate).'
+      );
+    }
     throw err;
   }
 }
