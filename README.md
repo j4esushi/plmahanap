@@ -22,6 +22,7 @@
 - In-app notifications plus optional email alerts (per-user preferences)
 - Withdraw your own post; delete your account and its data from the Profile page
 - Moderator Console: review reports, archive/restore any listing, suspend users, add/remove moderators
+- Homepage feedback & bug-report form: submissions are stored in the private `feedback` table, emailed to `ALERT_EMAIL`, and managed in Moderator Console → Feedback
 - Privacy Policy (`/privacy`) and Terms of Use (`/terms`)
 - Daily maintenance cron with weekly database backups, error-alert emails and an uptime monitor
 

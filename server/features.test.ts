@@ -293,3 +293,157 @@ test('withdraw, moderator archive/restore, roles, paging, email alerts and accou
     resetEnvCache();
   }
 });
+
+test('homepage feedback is validated, rate limited, stored, emailed and managed by moderators', async () => {
+  const prevEnv = { ...process.env };
+  process.env = {
+    ...prevEnv,
+    NODE_ENV: 'development',
+    SMTP_HOST: '',
+    SMTP_USER: '',
+    SMTP_PASS: '',
+    ALLOW_SIMULATED_OTP: 'true',
+    ALERT_EMAIL: 'admin-feedback@example.com',
+  };
+  resetEnvCache();
+  const app = await getApiExpressApp();
+  const server = http.createServer(app);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const addr = server.address();
+  assert.ok(addr && typeof addr === 'object');
+  const baseUrl = `http://127.0.0.1:${addr.port}`;
+  const suffix = crypto.randomUUID().slice(0, 8);
+  const subjectTag = `fb-${suffix}`;
+  const userIds: string[] = [];
+  const emails: string[] = [];
+
+  const register = async (name: string, ip: string) => {
+    const email = `${name}.${suffix}@plm.edu.ph`;
+    emails.push(email);
+    const client = makeClient(baseUrl, ip);
+    const reg = await client.request('POST', '/api/auth/register', {
+      fullName: `${name} Tester`,
+      nickname: `${name.slice(0, 6)}_${suffix}`,
+      email,
+      college: 'CISTM',
+      password: 'PlmFeedbackTest!2026',
+    });
+    assert.equal(reg.status, 201, reg.text);
+    const ver = await client.request('POST', '/api/auth/verify-otp', { email, code: String(reg.json?.devOtp) });
+    assert.equal(ver.status, 200, ver.text);
+    const id = String((ver.json?.user as { id: string } | undefined)?.id);
+    userIds.push(id);
+    return { client, id, email };
+  };
+
+  try {
+    const visitor = makeClient(baseUrl, '10.89.1.1');
+    const valid = { kind: 'bug', subject: `Map pin ${subjectTag}`, message: 'The map pin does not move on my phone.' };
+
+    // Validation
+    for (const [body, pattern] of [
+      [{ ...valid, kind: 'spam' }, /feedback type/i],
+      [{ ...valid, subject: 'ab' }, /subject/i],
+      [{ ...valid, message: 'short' }, /message/i],
+      [{ ...valid, email: 'not-an-email' }, /email/i],
+      [{ ...valid, name: 'x'.repeat(81) }, /name/i],
+    ] as const) {
+      const r = await visitor.request('POST', '/api/feedback', body);
+      assert.equal(r.status, 400, r.text);
+      assert.match(String(r.json?.error), pattern);
+    }
+
+    // Honeypot: fake success, nothing stored
+    const trap = await visitor.request('POST', '/api/feedback', { ...valid, subject: `Bot ${subjectTag}`, website: 'http://spam' });
+    assert.equal(trap.status, 201);
+
+    // Anonymous submission with a reply address
+    const anon = await visitor.request('POST', '/api/feedback', {
+      ...valid,
+      name: '  Juan  Dela Cruz ',
+      email: 'Juan@Example.com',
+      pagePath: '/?utm=1',
+    });
+    assert.equal(anon.status, 201, anon.text);
+    await flushPendingEmails();
+    const sent = getLocalEmailLog().find((e) => e.subject.includes(subjectTag));
+    assert.ok(sent, 'feedback email queued for the admin');
+    assert.equal(sent.to, 'admin-feedback@example.com');
+    assert.equal(sent.replyTo, 'juan@example.com');
+    assert.match(sent.text, /Juan Dela Cruz/);
+
+    // Signed-in submission is linked to the account
+    const student = await register('fbstud', '10.89.2.1');
+    const linked = await student.client.request('POST', '/api/feedback', {
+      kind: 'feature',
+      subject: `Dark mode ${subjectTag}`,
+      message: 'Please add a dark mode for night classes.',
+    });
+    assert.equal(linked.status, 201, linked.text);
+
+    const stored = await db
+      .prepare('SELECT user_id, name, email, kind, page_url, status FROM feedback WHERE subject LIKE ? ORDER BY created_at')
+      .all<Record<string, unknown>>(`%${subjectTag}%`);
+    assert.equal(stored.length, 2, 'honeypot submission must not be stored');
+    assert.equal(stored[0]?.user_id ?? null, null);
+    assert.equal(stored[0]?.name, 'Juan Dela Cruz');
+    assert.equal(stored[0]?.email, 'juan@example.com');
+    assert.equal(stored[0]?.page_url, '/');
+    assert.equal(stored[1]?.user_id, student.id);
+    assert.equal(stored[1]?.status, 'new');
+
+    // Per-IP rate limit: 5 an hour. Rejected and honeypot submissions do not count; the signed-in
+    // submission may share this IP when the test server does not trust X-Forwarded-For.
+    let accepted = 2;
+    let limitedStatus = 0;
+    for (let i = 0; i < 5 && !limitedStatus; i++) {
+      const r = await visitor.request('POST', '/api/feedback', { ...valid, subject: `Extra ${i} ${subjectTag}` });
+      if (r.status === 429) limitedStatus = 429;
+      else {
+        assert.equal(r.status, 201, r.text);
+        accepted++;
+      }
+    }
+    assert.equal(limitedStatus, 429);
+    assert.ok(accepted >= 5 && accepted <= 6, `accepted ${accepted}`);
+
+    // Moderator access only
+    const listByStudent = await student.client.request('GET', '/api/admin/feedback');
+    assert.equal(listByStudent.status, 403);
+    const listByVisitor = await makeClient(baseUrl, '10.89.3.1').request('GET', '/api/admin/feedback');
+    assert.equal(listByVisitor.status, 401);
+
+    const mod = await register('fbmod', '10.89.4.1');
+    await db.prepare(`UPDATE profiles SET role = 'moderator' WHERE id = ?`).run(mod.id);
+    const list = await mod.client.request('GET', '/api/admin/feedback?status=new');
+    assert.equal(list.status, 200, list.text);
+    const entries = ((list.json?.feedback ?? []) as Array<Record<string, unknown>>).filter((f) => String(f.subject).includes(subjectTag));
+    assert.equal(entries.length, accepted);
+    const linkedEntry = entries.find((f) => String(f.subject).startsWith('Dark mode'));
+    assert.equal(linkedEntry?.userEmail, student.email);
+    assert.ok(Number((list.json?.counts as Record<string, number> | undefined)?.new) >= accepted);
+
+    const badStatus = await mod.client.request('POST', `/api/admin/feedback/${String(linkedEntry?.id)}/status`, { status: 'done' });
+    assert.equal(badStatus.status, 400);
+    const resolve = await mod.client.request('POST', `/api/admin/feedback/${String(linkedEntry?.id)}/status`, { status: 'resolved' });
+    assert.equal(resolve.status, 200, resolve.text);
+    const resolvedList = await mod.client.request('GET', '/api/admin/feedback?status=resolved');
+    assert.ok(((resolvedList.json?.feedback ?? []) as Array<{ id: string }>).some((f) => f.id === linkedEntry?.id));
+
+    const studentDelete = await student.client.request('DELETE', `/api/admin/feedback/${String(linkedEntry?.id)}`);
+    assert.equal(studentDelete.status, 403);
+    const del = await mod.client.request('DELETE', `/api/admin/feedback/${String(linkedEntry?.id)}`);
+    assert.equal(del.status, 200, del.text);
+    const missing = await mod.client.request('DELETE', `/api/admin/feedback/${String(linkedEntry?.id)}`);
+    assert.equal(missing.status, 404);
+  } finally {
+    await flushPendingEmails();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await db.prepare('DELETE FROM feedback WHERE subject LIKE ?').run(`%${subjectTag}%`);
+    for (const id of userIds) await db.prepare('DELETE FROM profiles WHERE id = ?').run(id);
+    for (const email of emails) await db.prepare('DELETE FROM otp_codes WHERE email = ?').run(email);
+    await db.prepare(`DELETE FROM rate_limits WHERE key LIKE '%10.89.%' OR key LIKE 'email:%' OR key LIKE 'feedback:%'`).run();
+    process.env = prevEnv;
+    resetEnvCache();
+  }
+});

@@ -21,7 +21,7 @@ import {
   type ViewerContext,
 } from './db.ts';
 import { getEnv } from './env.ts';
-import { queueErrorAlert, queueNotificationEmail } from './mailer.ts';
+import { queueErrorAlert, queueFeedbackEmail, queueNotificationEmail } from './mailer.ts';
 import { runBackupIfDue, type BackupRunResult } from './backup.ts';
 import { getSupabaseAdmin } from './supabase.ts';
 import { waitUntil } from '@vercel/functions';
@@ -109,6 +109,15 @@ function isFutureEventAt(eventAt: unknown): boolean {
   const ms = Date.parse(eventAt);
   return !Number.isNaN(ms) && ms > Date.now() + 5 * 60 * 1000;
 }
+
+const FEEDBACK_KIND_LABELS: Record<string, string> = {
+  bug: 'Bug report',
+  suggestion: 'Suggestion',
+  feature: 'Feature request',
+  general: 'General feedback',
+};
+
+const FEEDBACK_EMAIL_PATTERN = /^[^\s@<>()[\],;:"]+@[^\s@<>()[\],;:"]+\.[a-z]{2,}$/i;
 
 function getClientIp(req: express.Request): string {
   return req.ip || req.socket?.remoteAddress || 'unknown';
@@ -292,6 +301,86 @@ export function createApiRouter(): express.Router {
     res.json({ privacyContactEmail: getEnv().privacyContactEmail });
   });
 
+  // ── FEEDBACK (homepage form) ────────────────────────────────────────────────
+  // Anyone may submit; signed-in users are linked so moderators can follow up.
+  // Every submission is stored in the private `feedback` table and emailed to ALERT_EMAIL.
+  router.post(
+    '/feedback',
+    asyncHandler(async (req: AuthedRequest, res) => {
+      const body = (req.body ?? {}) as Record<string, unknown>;
+
+      // Honeypot: real visitors never see or fill this field. Pretend success so bots move on.
+      if (typeof body.website === 'string' && body.website.trim() !== '') {
+        res.status(201).json({ ok: true });
+        return;
+      }
+
+      const kind = body.kind;
+      if (typeof kind !== 'string' || !FEEDBACK_KIND_LABELS[kind]) {
+        res.status(400).json({ error: 'Please choose a feedback type.' });
+        return;
+      }
+      const subject = typeof body.subject === 'string' ? body.subject.replace(/\s+/g, ' ').trim() : '';
+      if (subject.length < 3 || subject.length > 120) {
+        res.status(400).json({ error: 'Subject must be 3 to 120 characters.' });
+        return;
+      }
+      const message = typeof body.message === 'string' ? body.message.replace(/\r\n/g, '\n').trim() : '';
+      if (message.length < 10 || message.length > 4000) {
+        res.status(400).json({ error: 'Message must be 10 to 4,000 characters.' });
+        return;
+      }
+      const name = typeof body.name === 'string' ? body.name.replace(/\s+/g, ' ').trim() : '';
+      if (name.length > 80) {
+        res.status(400).json({ error: 'Name must be 80 characters or fewer.' });
+        return;
+      }
+      const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+      if (email && (email.length > 254 || !FEEDBACK_EMAIL_PATTERN.test(email))) {
+        res.status(400).json({ error: 'Please enter a valid email address, or leave it blank.' });
+        return;
+      }
+      let pagePath: string | null = null;
+      if (typeof body.pagePath === 'string' && body.pagePath.startsWith('/') && !body.pagePath.startsWith('//')) {
+        pagePath = body.pagePath.split(/[?#]/)[0].slice(0, 300);
+      }
+      const userAgent = String(req.headers['user-agent'] || '').slice(0, 300) || null;
+
+      const ipKey = `feedback:ip:${getClientIp(req)}`;
+      if (!(await enforceRateLimit(res, ipKey, 5, 60 * 60 * 1000, 'Too many feedback submissions.'))) return;
+      if (
+        req.user &&
+        !(await enforceRateLimit(res, `feedback:user:${req.user.id}`, 10, 24 * 60 * 60 * 1000, 'Too many feedback submissions.'))
+      ) {
+        return;
+      }
+
+      const id = crypto.randomUUID();
+      const nowIso = new Date().toISOString();
+      await db
+        .prepare(
+          `INSERT INTO feedback (id, user_id, name, email, kind, subject, message, page_url, user_agent, status, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?)`
+        )
+        .run(id, req.user?.id ?? null, name || null, email || null, kind, subject, message, pagePath, userAgent, nowIso, nowIso);
+
+      const from = [
+        name || null,
+        email ? `<${email}>` : null,
+        req.user ? `(signed in as @${req.user.nickname})` : null,
+      ]
+        .filter(Boolean)
+        .join(' ');
+      queueFeedbackEmail({
+        title: `New ${FEEDBACK_KIND_LABELS[kind].toLowerCase()}: ${subject}`,
+        body: `From: ${from || 'Anonymous visitor'}\nType: ${FEEDBACK_KIND_LABELS[kind]}\n\n${message}`,
+        replyTo: email || null,
+      });
+
+      res.status(201).json({ ok: true });
+    })
+  );
+
   router.get(
     '/locations',
     asyncHandler(async (_req, res) => {
@@ -340,6 +429,15 @@ export function createApiRouter(): express.Router {
 
       const result = await runLifecycleMaintenance(true);
 
+      // Feedback is kept for one year (see the Privacy Policy), then deleted.
+      let feedbackPurged = 0;
+      try {
+        const cutoff = new Date(Date.now() - 365 * 24 * 60 * 60 * 1000).toISOString();
+        feedbackPurged = (await db.prepare('DELETE FROM feedback WHERE created_at < ?').run(cutoff)).changes;
+      } catch (err) {
+        console.error('Feedback retention cleanup failed:', err instanceof Error ? err.message : 'Unknown error');
+      }
+
       // Weekly backup piggybacks on the daily cron; a failure is reported but never blocks cleanup.
       let backup: BackupRunResult;
       try {
@@ -354,7 +452,7 @@ export function createApiRouter(): express.Router {
         });
         backup = { ran: false, reason: 'Backup failed; see server logs.' };
       }
-      res.json({ ok: true, ...result, backup });
+      res.json({ ok: true, ...result, feedbackPurged, backup });
     })
   );
 
@@ -4001,6 +4099,91 @@ export function createApiRouter(): express.Router {
         }
       });
       res.json({ ok: true, status: restoredStatus });
+    })
+  );
+
+  router.get(
+    '/admin/feedback',
+    requireModerator,
+    asyncHandler(async (req: AuthedRequest, res) => {
+      const status = req.query.status;
+      const filter = status === 'new' || status === 'reviewed' || status === 'resolved' ? status : null;
+      const rows = await db
+        .prepare(
+          `SELECT f.id, f.user_id, f.name, f.email, f.kind, f.subject, f.message, f.page_url, f.status, f.created_at,
+                  p.nickname AS user_nickname, p.email AS user_email
+           FROM feedback f
+           LEFT JOIN profiles p ON p.id = f.user_id
+           ${filter ? 'WHERE f.status = ?' : ''}
+           ORDER BY f.created_at DESC
+           LIMIT 200`
+        )
+        .all<Record<string, unknown>>(...(filter ? [filter] : []));
+      const counts = await db
+        .prepare('SELECT status, COUNT(*) AS cnt FROM feedback GROUP BY status')
+        .all<{ status: string; cnt: number | string }>();
+      const countMap: Record<string, number> = { new: 0, reviewed: 0, resolved: 0 };
+      for (const c of counts) countMap[c.status] = Number(c.cnt);
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({
+        feedback: rows.map((r) => ({
+          id: String(r.id),
+          kind: String(r.kind),
+          subject: String(r.subject),
+          message: String(r.message),
+          name: r.name ? String(r.name) : null,
+          email: r.email ? String(r.email) : null,
+          userNickname: r.user_nickname ? String(r.user_nickname) : null,
+          userEmail: r.user_email ? String(r.user_email) : null,
+          pagePath: r.page_url ? String(r.page_url) : null,
+          status: String(r.status),
+          createdAt: toIso(r.created_at),
+        })),
+        counts: countMap,
+      });
+    })
+  );
+
+  router.post(
+    '/admin/feedback/:id/status',
+    requireModerator,
+    asyncHandler(async (req: AuthedRequest, res) => {
+      const id = parseUuid(req.params.id);
+      const next = req.body?.status;
+      if (!id) {
+        res.status(400).json({ error: 'Invalid feedback ID.' });
+        return;
+      }
+      if (next !== 'new' && next !== 'reviewed' && next !== 'resolved') {
+        res.status(400).json({ error: 'Status must be new, reviewed or resolved.' });
+        return;
+      }
+      const result = await db
+        .prepare('UPDATE feedback SET status = ?, updated_at = ? WHERE id = ?')
+        .run(next, new Date().toISOString(), id);
+      if (!result.changes) {
+        res.status(404).json({ error: 'Feedback not found.' });
+        return;
+      }
+      res.json({ ok: true, status: next });
+    })
+  );
+
+  router.delete(
+    '/admin/feedback/:id',
+    requireModerator,
+    asyncHandler(async (req: AuthedRequest, res) => {
+      const id = parseUuid(req.params.id);
+      if (!id) {
+        res.status(400).json({ error: 'Invalid feedback ID.' });
+        return;
+      }
+      const result = await db.prepare('DELETE FROM feedback WHERE id = ?').run(id);
+      if (!result.changes) {
+        res.status(404).json({ error: 'Feedback not found.' });
+        return;
+      }
+      res.json({ ok: true });
     })
   );
 

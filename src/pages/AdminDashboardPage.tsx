@@ -5,11 +5,13 @@ import {
   ClipboardCheck,
   FileText,
   MessageSquare,
+  MessageSquareHeart,
   Package,
   PackageCheck,
   Users,
 } from 'lucide-react';
 import { apiFetch } from '../api/client.ts';
+import { AdminFeedbackPanel } from '../components/AdminFeedbackPanel.tsx';
 import { useAuth } from '../context/AuthContext.tsx';
 import { useRouter } from '../context/RouterContext.tsx';
 import { getBuildingByCodeOrName } from '../shared/domain.ts';
@@ -45,6 +47,8 @@ interface AdminUserDTO {
   createdAt: string;
 }
 
+type AdminSection = 'overview' | 'items-mgmt' | 'claims-mgmt' | 'users-mgmt' | 'feedback-mgmt';
+
 export function AdminDashboardPage() {
   const { user, logout } = useAuth();
   const { navigate } = useRouter();
@@ -56,10 +60,11 @@ export function AdminDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [activeNav, setActiveNav] = useState<'overview' | 'items-mgmt' | 'claims-mgmt' | 'users-mgmt'>('overview');
+  const [activeNav, setActiveNav] = useState<AdminSection>('overview');
   const [modTab, setModTab] = useState<'listings' | 'chats'>('listings');
   const [itemFilter, setItemFilter] = useState('');
   const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [newFeedbackCount, setNewFeedbackCount] = useState(0);
 
   const loadAdminOverview = useCallback(async () => {
     setLoading(true);
@@ -86,7 +91,17 @@ export function AdminDashboardPage() {
     void loadAdminOverview();
   }, [loadAdminOverview]);
 
-  const scrollToSection = (sectionId: 'overview' | 'items-mgmt' | 'claims-mgmt' | 'users-mgmt') => {
+  // Links in admin emails (e.g. /admin#feedback-mgmt) jump straight to their section once loaded.
+  useEffect(() => {
+    if (loading) return;
+    const target = window.location.hash.slice(1);
+    if (target === 'feedback-mgmt') {
+      setActiveNav('feedback-mgmt');
+      document.getElementById(target)?.scrollIntoView({ block: 'start' });
+    }
+  }, [loading]);
+
+  const scrollToSection = (sectionId: AdminSection) => {
     setActiveNav(sectionId);
     const el = document.getElementById(sectionId);
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -266,6 +281,27 @@ export function AdminDashboardPage() {
                 <Users className="w-4 h-4" aria-hidden="true" />
                 <span>User Moderation</span>
               </button>
+              <button
+                type="button"
+                onClick={() => scrollToSection('feedback-mgmt')}
+                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg font-label text-label-md transition-colors ${
+                  activeNav === 'feedback-mgmt'
+                    ? 'bg-primary text-on-primary'
+                    : 'text-on-surface-muted hover:bg-surface-muted hover:text-on-surface'
+                }`}
+              >
+                <span className="flex items-center gap-3">
+                  <MessageSquareHeart className="w-4 h-4" aria-hidden="true" />
+                  <span>Feedback</span>
+                </span>
+                <span
+                  className={`font-mono text-mono-sm font-medium ${
+                    activeNav === 'feedback-mgmt' ? 'text-on-primary' : 'text-primary'
+                  }`}
+                >
+                  {newFeedbackCount}
+                </span>
+              </button>
             </nav>
 
             <div className="pt-3 space-y-1">
@@ -353,6 +389,7 @@ export function AdminDashboardPage() {
               { id: 'items-mgmt', label: 'Drop-off Logs' },
               { id: 'claims-mgmt', label: `Flagged Queue (${openQueueCount})` },
               { id: 'users-mgmt', label: 'User Moderation' },
+              { id: 'feedback-mgmt', label: `Feedback (${newFeedbackCount})` },
             ] as const
           ).map((sec) => (
             <button
@@ -855,6 +892,8 @@ export function AdminDashboardPage() {
                   </table>
                 </div>
               </section>
+
+              <AdminFeedbackPanel onNewCountChange={setNewFeedbackCount} />
             </>
           )}
         </main>

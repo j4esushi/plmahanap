@@ -111,6 +111,11 @@ export function PrivacyPolicyPage() {
             the checklist you confirm, messages you exchange, and handover records.
           </li>
           <li>
+            <strong className="text-on-surface">Feedback you send:</strong> the type, subject and message from the
+            homepage feedback form, plus the name and email if you choose to give them, the page you sent it from, and
+            your browser type. If you are signed in, it is linked to your account.
+          </li>
+          <li>
             <strong className="text-on-surface">Technical data:</strong> a sign-in cookie, your IP address (used briefly
             to limit abuse such as password guessing), and server logs kept by our hosting provider.
           </li>
@@ -160,6 +165,7 @@ export function PrivacyPolicyPage() {
             Basic activity records (for example, “a listing was archived”) are kept without your name after deletion so
             moderators can investigate past abuse.
           </li>
+          <li>Feedback is kept for one year and then deleted, or sooner if you delete your account.</li>
           <li>Database backups are kept for up to 30 days and then deleted.</li>
         </ul>
       </Section>

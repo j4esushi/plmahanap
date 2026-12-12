@@ -41,6 +41,7 @@ Migrations live in `supabase/migrations/` and run in filename order:
 | `001_initial_schema.sql` | Tables, constraints, indexes, RLS policies, security-definer helpers, safe views, grants, private storage buckets |
 | `002_production_hardening.sql` | Maintenance lease table, partial unique indexes, view and grant hardening, forces the buckets private |
 | `003_security_audit_remediation.sql` | Media upload ownership and deletion queue, FORCE RLS on all tables, revokes broad privileges, removes unsafe storage policies |
+| `004_feedback.sql` | Private `feedback` table for the homepage feedback form (FORCE RLS, no anon/authenticated access) |
 
 All three are idempotent: they never drop user data and are safe to re-run. Each one records itself in `public.schema_migrations`. The production API refuses to start unless all three are present.
 
@@ -133,7 +134,7 @@ All variables are **server-side secrets**. The frontend reads nothing from the e
 | `SUPABASE_DB_CA_CERT` | ✅ | no | Contents of the downloaded Supabase CA `.crt`. Paste the PEM; multi-line values are fine |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `SMTP_FROM` | ✅ | `SMTP_PASS` never | OTP email delivery |
 | `PG_POOL_MAX` | optional | no | Connections per function instance (default 2) |
-| `ALERT_EMAIL` | optional | no | Receives server-error and failed-backup emails. Defaults to `SMTP_USER` when it is an email address |
+| `ALERT_EMAIL` | optional | no | Receives homepage feedback, server-error and failed-backup emails. Defaults to `SMTP_USER` when it is an email address |
 | `PRIVACY_CONTACT_EMAIL` | optional | no | Contact shown on `/privacy`. When empty the page says "reply to any PLMahanap email" |
 
 **Environments:** add the variables to **Production**. Preview deployments also run with production safety checks, so they need the same set. Point Preview at a **separate Supabase project** if you don't want preview builds touching production data. `ALLOW_SIMULATED_OTP` and `SEED_DEMO_PASSWORD` are ignored in production.
@@ -190,6 +191,7 @@ After that, moderators add or remove other moderators in **Moderator Console →
     ```
   - Photos in `item-originals` / `item-previews` are not in the snapshot.
 - **Uptime:** `.github/workflows/uptime.yml` checks `/api/health?deep=1` (API + database) every 2 hours. On failure it opens a GitHub issue labelled `uptime` assigned to the repo owner (GitHub emails you), and closes it on recovery. It uses about 360 Actions minutes a month on a private repo.
+- **Feedback:** the homepage "Help Us Improve!" form saves every submission to the `feedback` table and emails `ALERT_EMAIL` (Reply-To is the sender when they leave an email; at most 100 emails a day). Moderators see, mark reviewed/resolved, reply to and delete entries in **Moderator Console → Feedback**. Limits: 5 submissions per IP per hour, 10 per signed-in user per day, plus a hidden spam trap. Entries older than one year are deleted by the daily cron.
 - **Error alerts:** unexpected API errors (HTTP 500) email `ALERT_EMAIL`, at most once per 30 minutes for the same endpoint and error.
 - **Email alerts to users:** claims, claim decisions, chat messages (at most one email per 30 minutes per person), possible matches, withdrawn/archived listings and role changes are emailed when the user's profile has *PLM Email & In-App Alerts* selected and the matching toggle on. Each user gets at most 40 alert emails a day. Gmail allows about 500 sent emails a day per account; use a transactional provider (Brevo, Resend, SES) if you outgrow that.
 - **Rotating `SESSION_SECRET`** signs everyone out and makes pending handover PINs undecryptable. Rotate only when needed.

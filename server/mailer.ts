@@ -18,6 +18,7 @@ export interface OutgoingEmail {
   subject: string;
   text: string;
   html: string;
+  replyTo?: string;
 }
 
 type SendFn = (smtp: SmtpConfig, email: OutgoingEmail) => Promise<void>;
@@ -118,7 +119,7 @@ export function buildAlertEmail(params: {
     text: `${params.title}\n\n${params.body}\n\nOpen PLMahanap: ${link}\n\n—\n${footer}`,
     html: `<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#1b1b1f;max-width:560px">
 <p style="font-size:17px;font-weight:700;margin:0 0 8px">${escapeHtml(params.title)}</p>
-<p style="margin:0 0 16px">${escapeHtml(params.body)}</p>
+<p style="margin:0 0 16px;white-space:pre-line">${escapeHtml(params.body)}</p>
 <p style="margin:0 0 24px"><a href="${escapeHtml(link)}" style="background:#0B192C;color:#ffffff;padding:10px 16px;border-radius:8px;text-decoration:none;display:inline-block">Open PLMahanap</a></p>
 <p style="font-size:12px;color:#6b6b73;margin:0">${escapeHtml(footer)}</p>
 </div>`,
@@ -232,6 +233,35 @@ export function queueErrorAlert(params: { signature: string; summary: string; de
       );
     })().catch((err) => {
       console.error('Error alert email failed:', err instanceof Error ? err.message : 'Send failure');
+    })
+  );
+}
+
+/**
+ * Emails the site operator (ALERT_EMAIL, or SMTP_USER) about new feedback.
+ * Capped at 100 emails a day so a flood of submissions cannot exhaust the Gmail quota;
+ * everything is still stored and visible in the Moderator Console.
+ */
+export function queueFeedbackEmail(params: { title: string; body: string; replyTo?: string | null }): void {
+  const to = getEnv().alertEmail;
+  if (!to) return;
+  keepAlive(
+    (async () => {
+      const gate = await checkRateLimit('email:feedback', 100, 24 * 60 * 60 * 1000);
+      if (!gate.allowed) return;
+      const email = buildAlertEmail({
+        to,
+        title: params.title,
+        body: params.body,
+        linkPath: '/admin#feedback-mgmt',
+        footer: params.replyTo
+          ? 'Reply to this email to answer the sender directly. All feedback is also listed in Moderator Console → Feedback.'
+          : 'The sender left no email address. All feedback is listed in Moderator Console → Feedback.',
+      });
+      if (params.replyTo) email.replyTo = params.replyTo;
+      await sendEmailNow(email);
+    })().catch((err) => {
+      console.error('Feedback email failed:', err instanceof Error ? err.message : 'Send failure');
     })
   );
 }

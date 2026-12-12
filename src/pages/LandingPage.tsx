@@ -1,4 +1,5 @@
 import { LegalLinks } from '../components/LegalLinks.tsx';
+import { FeedbackSection } from '../components/FeedbackSection.tsx';
 import React, { useEffect, useState } from 'react';
 import {
   AlertCircle,
@@ -420,6 +421,8 @@ export function LandingPage() {
             </div>
           </div>
         </section>
+
+        <FeedbackSection />
       </main>
 
       {/* Public Footer */}

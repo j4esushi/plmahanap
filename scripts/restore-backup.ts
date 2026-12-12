@@ -35,6 +35,7 @@ export const RESTORE_ORDER = [
   'audit_logs',
   'media_uploads',
   'media_deletion_jobs',
+  'feedback',
 ];
 
 export function orderTablesForRestore(names: string[]): string[] {

@@ -1877,6 +1877,22 @@ export async function initSchema(): Promise<void> {
       completed_at TEXT
     );
 
+    CREATE TABLE IF NOT EXISTS feedback (
+      id TEXT PRIMARY KEY,
+      user_id TEXT REFERENCES profiles(id) ON DELETE CASCADE,
+      name TEXT,
+      email TEXT,
+      kind TEXT NOT NULL CHECK (kind IN ('bug', 'suggestion', 'feature', 'general')),
+      subject TEXT NOT NULL,
+      message TEXT NOT NULL,
+      page_url TEXT,
+      user_agent TEXT,
+      status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new', 'reviewed', 'resolved')),
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_feedback_status_created ON feedback(status, created_at);
+
     CREATE INDEX IF NOT EXISTS idx_items_status_created ON items(status, created_at);
     CREATE INDEX IF NOT EXISTS idx_items_building ON items(building);
     CREATE INDEX IF NOT EXISTS idx_items_user ON items(user_id);
