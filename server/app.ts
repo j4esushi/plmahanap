@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import express from 'express';
+import { queueErrorAlert } from './mailer.ts';
 import { initSchema, verifyProductionDatabaseSchema } from './db.ts';
 import { getEnv } from './env.ts';
 import { EmailDeliveryError } from './auth.ts';
@@ -58,7 +59,7 @@ export async function createConfiguredExpressApp(options?: {
 
   app.use('/api', createApiRouter());
 
-  app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  app.use((err: unknown, req: express.Request, res: express.Response, _next: express.NextFunction) => {
     if (err instanceof EmailDeliveryError) {
       if (!res.headersSent) {
         res.status(err.statusCode).json({ error: err.message });
@@ -76,12 +77,34 @@ export async function createConfiguredExpressApp(options?: {
       return;
     }
     console.error('Unhandled API error:', err instanceof Error ? err.message : 'Unknown error');
+    reportUnhandledError(err, req);
     if (!res.headersSent) {
       res.status(500).json({ error: 'Internal server error.' });
     }
   });
 
   return app;
+}
+
+/** Emails the operator about a 500 (throttled per endpoint + message). Never includes request bodies. */
+function reportUnhandledError(err: unknown, req: express.Request): void {
+  try {
+    const message = err instanceof Error ? err.message : String(err ?? 'Unknown error');
+    // Collapse IDs so the same failure on different records shares one alert.
+    const routePath = req.path
+      .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, ':id')
+      .replace(/\/(LST|FND|CLM|RPT|CHF)[-\w]+/gi, '/:code')
+      .slice(0, 120);
+    const firstLine = message.split('\n')[0]!.slice(0, 160);
+    const stack = err instanceof Error && err.stack ? err.stack.split('\n').slice(0, 6).join('\n') : '';
+    queueErrorAlert({
+      signature: `${req.method} ${routePath} ${firstLine.slice(0, 60)}`,
+      summary: `${req.method} /api${routePath}`,
+      details: `Time: ${new Date().toISOString()}\nRequest: ${req.method} /api${routePath}\nError: ${firstLine}\n\n${stack}`,
+    });
+  } catch {
+    // Alerting must never make error handling worse.
+  }
 }
 
 export async function getApiExpressApp(): Promise<express.Express> {

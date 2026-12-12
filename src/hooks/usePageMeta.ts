@@ -48,6 +48,10 @@ export function resolvePageMeta(pathname: string): PageMeta {
   if (pathname === '/register')
     return { title: 'Create an Account', description: 'Join PLMahanap with your verified @plm.edu.ph student email.' };
   if (pathname === '/verify-email') return { title: 'Verify Your Email', noIndex: true };
+  if (pathname === '/privacy')
+    return { title: 'Privacy Policy', description: 'How PLMahanap collects, uses, keeps and protects your personal information.' };
+  if (pathname === '/terms')
+    return { title: 'Terms of Use', description: 'The rules for using PLMahanap, the PLM community lost and found website.' };
   if (pathname.startsWith('/items/')) return { title: 'Item Details', description: 'Lost & found item report on the PLM campus.' };
   const privateTitles: Record<string, string> = {
     '/report': 'Report an Item',

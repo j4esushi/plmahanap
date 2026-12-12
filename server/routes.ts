@@ -21,6 +21,11 @@ import {
   type ViewerContext,
 } from './db.ts';
 import { getEnv } from './env.ts';
+import { queueErrorAlert, queueNotificationEmail } from './mailer.ts';
+import { runBackupIfDue, type BackupRunResult } from './backup.ts';
+import { getSupabaseAdmin } from './supabase.ts';
+import { waitUntil } from '@vercel/functions';
+import { rankMatches } from '../src/shared/matching.ts';
 import {
   assertCanAttachMediaUrl,
   authorizeFileKeyAccess,
@@ -87,7 +92,7 @@ import {
   maskPrintedIdName,
   normalizePlmEmail,
 } from '../src/shared/masking.ts';
-import { computePlatformAnalytics, filterItems } from '../src/shared/filters.ts';
+import { computePlatformAnalytics } from '../src/shared/filters.ts';
 import {
   computeHandoverCompletionMeta,
   getVisibleHandoverPin,
@@ -167,6 +172,79 @@ async function createNotification(
        VALUES (?, ?, ?, ?, ?, ?, false, ?)`
     )
     .run(crypto.randomUUID(), userId, kind, title, body, linkPath, new Date().toISOString());
+  // Email copy, if the recipient opted in. Sent only after the surrounding transaction commits.
+  queueNotificationEmail(userId, kind, title, body, linkPath);
+}
+
+/**
+ * Hides a listing from Browse (status 'archived') and closes everything attached to it:
+ * pending claims are declined, an approved handover (moderators only) is revoked, and
+ * every affected claimant is notified. Must run inside withTransaction.
+ */
+async function archiveListingAndCloseClaims(params: {
+  item: Record<string, unknown>;
+  actorUserId: string;
+  mode: 'withdrawn' | 'moderator';
+  reason?: string | null;
+}): Promise<void> {
+  const { item, actorUserId, mode } = params;
+  const itemId = String(item.id);
+  const nowIso = new Date().toISOString();
+  const openClaims = await db
+    .prepare(`SELECT id, claimant_user_id, status FROM claims WHERE item_id = ? AND status IN ('pending', 'approved')`)
+    .all<{ id: string; claimant_user_id: string; status: string }>(itemId);
+
+  for (const claim of openClaims) {
+    const nextStatus = claim.status === 'approved' ? 'revoked' : 'declined';
+    await db
+      .prepare(
+        `UPDATE claims SET status = ?, handover_pin_hash = NULL, handover_pin_encrypted = NULL, pin_attempts = 0, updated_at = ? WHERE id = ?`
+      )
+      .run(nextStatus, nowIso, claim.id);
+    if (claim.status === 'approved') {
+      await db
+        .prepare(
+          `UPDATE handover_records SET status = 'revoked', pin_hash = NULL, pin_encrypted = NULL, updated_at = ? WHERE claim_id = ? AND status = 'pending_pin'`
+        )
+        .run(nowIso, claim.id);
+    }
+  }
+
+  await db.prepare(`UPDATE items SET status = 'archived', updated_at = ? WHERE id = ?`).run(nowIso, itemId);
+  await recordAuditLog({
+    actorUserId,
+    action: mode === 'withdrawn' ? 'item_withdrawn_by_author' : 'moderator_archive_item',
+    entityType: 'item',
+    entityId: itemId,
+    metadata: { previousStatus: String(item.status), closedClaims: openClaims.length, reason: params.reason ?? null },
+  });
+
+  const title = String(item.title);
+  const ticket = String(item.ticket_id);
+  const notified = new Set<string>();
+  for (const claim of openClaims) {
+    const claimant = String(claim.claimant_user_id);
+    if (notified.has(claimant)) continue;
+    notified.add(claimant);
+    await createNotification(
+      claimant,
+      'listing_withdrawn',
+      mode === 'withdrawn' ? `${title} was withdrawn by its poster` : `${title} was removed by a moderator`,
+      `Listing ${ticket} is no longer active, so your claim was closed. No action is needed from you.`,
+      '/my-claims'
+    );
+  }
+  if (mode === 'moderator' && String(item.user_id) !== actorUserId) {
+    await createNotification(
+      String(item.user_id),
+      'listing_archived',
+      `A moderator archived your listing ${ticket}`,
+      params.reason
+        ? `Reason: ${params.reason}`
+        : `Your listing "${title}" is now hidden from Browse. Contact a moderator if you think this was a mistake.`,
+      `/items/${ticket}`
+    );
+  }
 }
 
 function deriveStoragePathFromUrl(url: string | null | undefined, variant: 'originals' | 'previews'): string | null {
@@ -189,8 +267,29 @@ export function createApiRouter(): express.Router {
     res.json({ ok: true, service: 'PLMahanap API' });
   });
 
-  router.get('/health', (_req, res) => {
-    res.json({ ok: true });
+  router.get(
+    '/health',
+    asyncHandler(async (req, res) => {
+      // ?deep=1 also checks the database, for the uptime monitor.
+      if (req.query.deep === '1') {
+        try {
+          await db.prepare('SELECT 1 AS ok').get();
+        } catch (err) {
+          console.error('Health check: database unreachable:', err instanceof Error ? err.message : 'Unknown error');
+          res.status(503).json({ ok: false, database: 'unreachable' });
+          return;
+        }
+        res.setHeader('Cache-Control', 'no-store');
+        res.json({ ok: true, database: 'ok' });
+        return;
+      }
+      res.json({ ok: true });
+    })
+  );
+
+  router.get('/site-info', (_req, res) => {
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.json({ privacyContactEmail: getEnv().privacyContactEmail });
   });
 
   router.get(
@@ -240,7 +339,22 @@ export function createApiRouter(): express.Router {
       }
 
       const result = await runLifecycleMaintenance(true);
-      res.json({ ok: true, ...result });
+
+      // Weekly backup piggybacks on the daily cron; a failure is reported but never blocks cleanup.
+      let backup: BackupRunResult;
+      try {
+        backup = await runBackupIfDue({ force: req.query.backup === 'force' });
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Unknown error';
+        console.error('Database backup failed:', message);
+        queueErrorAlert({
+          signature: 'backup-failed',
+          summary: 'Weekly database backup failed',
+          details: `The weekly backup did not complete: ${message}\nIt will retry on the next daily run.`,
+        });
+        backup = { ran: false, reason: 'Backup failed; see server logs.' };
+      }
+      res.json({ ok: true, ...result, backup });
     })
   );
 
@@ -725,6 +839,125 @@ export function createApiRouter(): express.Router {
     })
   );
 
+  // ── ACCOUNT DELETION (Data Privacy Act: right to erasure) ─────────────────────
+  router.post(
+    '/profile/delete',
+    requireAuth,
+    asyncHandler(async (req: AuthedRequest, res) => {
+      const user = req.user!;
+      if (
+        !(await enforceRateLimit(res, `profile:delete:${user.id}`, 5, 15 * 60 * 1000, 'Too many deletion attempts.'))
+      ) {
+        return;
+      }
+      const { password, confirmText } = req.body ?? {};
+      if (confirmText !== 'DELETE') {
+        res.status(400).json({ error: 'Type DELETE to confirm that you want to delete your account.' });
+        return;
+      }
+      const row = await db
+        .prepare('SELECT id, email, role, password_hash, auth_user_id FROM profiles WHERE id = ?')
+        .get<{ id: string; email: string; role: string; password_hash: string; auth_user_id: string | null }>(user.id);
+      if (!row) {
+        res.status(404).json({ error: 'Account not found.' });
+        return;
+      }
+      if (typeof password !== 'string' || !verifyPassword(password, String(row.password_hash))) {
+        res.status(403).json({ error: 'Incorrect password.' });
+        return;
+      }
+
+      if (row.role === 'moderator') {
+        const others = await db
+          .prepare(`SELECT COUNT(*) AS cnt FROM profiles WHERE role = 'moderator' AND id != ? AND is_suspended = false`)
+          .get<{ cnt: number | string }>(user.id);
+        if (Number(others?.cnt ?? 0) === 0) {
+          res.status(409).json({
+            error: 'You are the only moderator. Make another verified user a moderator before deleting your account.',
+          });
+          return;
+        }
+      }
+
+      // Don't strand the other person in the middle of a meetup.
+      const activeHandover = await db
+        .prepare(
+          `SELECT c.id FROM claims c JOIN items i ON i.id = c.item_id
+           WHERE c.status = 'approved' AND (c.claimant_user_id = ? OR i.user_id = ?)
+           LIMIT 1`
+        )
+        .get<{ id: string }>(user.id, user.id);
+      if (activeHandover) {
+        res.status(409).json({
+          error:
+            'You have a handover meetup in progress. Finish it or revoke the approval in Messages, then delete your account.',
+        });
+        return;
+      }
+
+      // Every stored photo tied to this account: their uploads, their items' photos, and
+      // proof photos other people attached to their items (those claims are deleted too).
+      const mediaRows = await db
+        .prepare(
+          `SELECT NULL AS photo_url, original_storage_path, preview_storage_path FROM media_uploads WHERE uploader_user_id = ?
+           UNION ALL
+           SELECT photo_url, photo_storage_path, preview_storage_path FROM items WHERE user_id = ?
+           UNION ALL
+           SELECT c.proof_photo_url, c.proof_storage_path, NULL FROM claims c
+             JOIN items i ON i.id = c.item_id WHERE i.user_id = ? OR c.claimant_user_id = ?`
+        )
+        .all<{ photo_url: string | null; original_storage_path: string | null; preview_storage_path: string | null }>(
+          user.id,
+          user.id,
+          user.id,
+          user.id
+        );
+
+      const jobIds: string[] = [];
+      await withTransaction(async () => {
+        for (const m of mediaRows) {
+          const jobId = await enqueueMediaDeletionJob({
+            entityType: 'media_upload',
+            photoUrl: m.photo_url,
+            originalStoragePath: m.original_storage_path,
+            previewStoragePath: m.preview_storage_path,
+          });
+          if (jobId) jobIds.push(jobId);
+        }
+        await db.prepare('DELETE FROM otp_codes WHERE email = ?').run(String(row.email));
+        // ON DELETE CASCADE removes sessions, items, claims, chats, messages, notifications and
+        // reports made by this user; audit/custody logs keep the event with the actor set to NULL.
+        await db.prepare('DELETE FROM profiles WHERE id = ?').run(user.id);
+        await recordAuditLog({
+          actorUserId: null,
+          action: 'account_deleted_by_user',
+          entityType: 'profile',
+          entityId: user.id,
+          metadata: { deletedMediaJobs: jobIds.length },
+        });
+      });
+
+      clearSessionCookie(req, res);
+      res.json({ ok: true });
+
+      // Best-effort cleanup after responding; anything left is retried by the daily cron.
+      const cleanup = (async () => {
+        for (const jobId of jobIds) {
+          await processMediaDeletionJob(jobId).catch(() => undefined);
+        }
+        if (row.auth_user_id) {
+          const admin = getSupabaseAdmin();
+          await admin?.auth.admin.deleteUser(String(row.auth_user_id)).catch(() => undefined);
+        }
+      })();
+      try {
+        waitUntil(cleanup);
+      } catch {
+        // Outside Vercel the promise just runs.
+      }
+    })
+  );
+
   // ── PROFILE ROUTES ───────────────────────────────────────────────────────────
   router.patch(
     '/profile',
@@ -1084,33 +1317,88 @@ export function createApiRouter(): express.Router {
   router.get(
     '/items',
     asyncHandler(async (req: AuthedRequest, res) => {
-      const rows = await db
-        .prepare(`${ITEM_SELECT_SQL} WHERE i.status != 'archived' ORDER BY i.created_at DESC LIMIT 500`)
-        .all<JoinedItemRow>();
-      const viewer = toViewerContext(req.user);
-      const allItems = rows.map((r) => sanitizeItemForViewer(r, viewer));
+      // Filtering and paging happen in SQL so the feed scales past a few hundred listings.
+      const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+      const type = str(req.query.type);
+      const status = str(req.query.status) || 'all';
+      const category = str(req.query.category);
+      const building = str(req.query.building);
+      const custody = str(req.query.custody);
+      const q = str(req.query.q).toLowerCase().slice(0, 80);
+      const limit = Math.min(60, Math.max(1, Number.parseInt(str(req.query.limit), 10) || 24));
+      const offset = Math.min(10_000, Math.max(0, Number.parseInt(str(req.query.offset), 10) || 0));
 
-      const categoryCounts: Record<string, number> = {};
-      for (const cat of ITEM_CATEGORIES) categoryCounts[cat] = 0;
-      for (const item of allItems) {
-        if (item.status !== 'archived' && item.status !== 'returned' && item.status !== 'closed') {
-          categoryCounts[item.category] = (categoryCounts[item.category] ?? 0) + 1;
+      const where: string[] = [`i.status != 'archived'`];
+      const params: unknown[] = [];
+      if (type === 'lost' || type === 'found') {
+        where.push('i.type = ?');
+        params.push(type);
+      }
+      if (status === 'active') {
+        where.push(`i.status IN ('unclaimed', 'missing', 'verification_pending', 'claim_approved')`);
+      } else if (status === 'returned') {
+        where.push(`i.status IN ('returned', 'closed')`);
+      }
+      if (category && category !== 'all') {
+        where.push('i.category = ?');
+        params.push(category);
+      }
+      if (building && building !== 'all') {
+        where.push('i.building = ?');
+        params.push(getBuildingByCodeOrName(building).id);
+      }
+      if (custody === 'With Finder' || custody === 'with_finder') {
+        where.push(`i.custody = 'with_finder'`);
+      } else if (custody === 'Surrendered' || custody === 'surrendered') {
+        where.push(`i.custody = 'surrendered'`);
+      }
+      if (q) {
+        const like = `%${q.replace(/[!%_]/g, (c) => `!${c}`)}%`;
+        const labelMatches = PLM_BUILDINGS.filter((b) =>
+          `${b.selectLabel} ${b.name} ${b.code}`.toLowerCase().includes(q)
+        ).map((b) => b.id);
+        const textMatch = `LOWER(i.title || ' ' || i.ticket_id || ' ' || i.landmark || ' ' || i.building || ' ' || i.category || ' ' || i.description) LIKE ? ESCAPE '!'`;
+        if (labelMatches.length > 0) {
+          where.push(`(${textMatch} OR i.building IN (${labelMatches.map(() => '?').join(', ')}))`);
+          params.push(like, ...labelMatches);
+        } else {
+          where.push(textMatch);
+          params.push(like);
         }
       }
+      const whereSql = where.join(' AND ');
 
-      const filtered = filterItems(allItems, {
-        type: (req.query.type as 'all' | 'lost' | 'found') || 'all',
-        status: (req.query.status as 'all' | 'active' | 'returned') || 'all',
-        category: (req.query.category as string) || 'all',
-        building: (req.query.building as string) || 'all',
-        custody: (req.query.custody as 'all' | 'With Finder' | 'Surrendered') || 'all',
-        query: (req.query.q as string) || '',
-      });
+      const rows = await db
+        .prepare(`${ITEM_SELECT_SQL} WHERE ${whereSql} ORDER BY i.created_at DESC, i.id DESC LIMIT ? OFFSET ?`)
+        .all<JoinedItemRow>(...params, limit, offset);
+      const matchRow = await db
+        .prepare(`SELECT COUNT(*) AS cnt FROM items i WHERE ${whereSql}`)
+        .get<{ cnt: number | string }>(...params);
+      const countRows = await db
+        .prepare(
+          `SELECT category, COUNT(*) AS cnt FROM items
+           WHERE status IN ('unclaimed', 'missing', 'verification_pending', 'claim_approved')
+           GROUP BY category`
+        )
+        .all<{ category: string; cnt: number | string }>();
+      const totalRow = await db
+        .prepare(`SELECT COUNT(*) AS cnt FROM items WHERE status != 'archived'`)
+        .get<{ cnt: number | string }>();
+
+      const viewer = toViewerContext(req.user);
+      const categoryCounts: Record<string, number> = {};
+      for (const cat of ITEM_CATEGORIES) categoryCounts[cat] = 0;
+      for (const r of countRows) categoryCounts[String(r.category)] = Number(r.cnt);
+      const matchCount = Number(matchRow?.cnt ?? 0);
 
       res.json({
-        items: filtered,
+        items: rows.map((r) => sanitizeItemForViewer(r, viewer)),
         categoryCounts,
-        totalCount: allItems.filter((i) => i.status !== 'archived').length,
+        totalCount: Number(totalRow?.cnt ?? 0),
+        matchCount,
+        offset,
+        limit,
+        hasMore: offset + rows.length < matchCount,
       });
     })
   );
@@ -1140,14 +1428,48 @@ export function createApiRouter(): express.Router {
       const viewer = toViewerContext(req.user);
       const item = sanitizeItemForViewer(row, viewer);
 
-      const similarRows = await db
+      // "Possible matches": open opposite-type reports in the same category, ranked by
+      // building/date/word overlap; topped up with nearby recent listings.
+      const matchCandidates = await db
         .prepare(
           `${ITEM_SELECT_SQL}
-           WHERE i.id != ? AND i.status != 'archived'
-           ORDER BY (CASE WHEN i.building = ? THEN 0 ELSE 1 END), i.created_at DESC
-           LIMIT 4`
+           WHERE i.id != ? AND i.type != ? AND i.category = ?
+             AND i.status IN ('unclaimed', 'missing', 'verification_pending')
+           ORDER BY i.created_at DESC
+           LIMIT 100`
         )
-        .all<JoinedItemRow>(String(row.id), String(row.building));
+        .all<JoinedItemRow>(String(row.id), String(row.type), String(row.category));
+      const rankedMatches = rankMatches(
+        {
+          title: String(row.title),
+          description: String(row.description),
+          building: String(row.building),
+          eventAt: toIso(row.event_at),
+        },
+        matchCandidates.map((r) => ({
+          row: r,
+          title: String(r.title),
+          description: String(r.description),
+          building: String(r.building),
+          eventAt: toIso(r.event_at),
+        })),
+        4
+      ).map((m) => m.item.row);
+      const similarRows: JoinedItemRow[] = [...rankedMatches];
+      if (similarRows.length < 4) {
+        const nearby = await db
+          .prepare(
+            `${ITEM_SELECT_SQL}
+             WHERE i.id != ? AND i.status != 'archived'
+             ORDER BY (CASE WHEN i.building = ? THEN 0 ELSE 1 END), i.created_at DESC
+             LIMIT 8`
+          )
+          .all<JoinedItemRow>(String(row.id), String(row.building));
+        for (const r of nearby) {
+          if (similarRows.length >= 4) break;
+          if (!similarRows.some((x) => String(x.id) === String(r.id))) similarRows.push(r);
+        }
+      }
 
       let viewerClaim: Record<string, unknown> | null = null;
       let viewerThreadId: string | null = null;
@@ -1417,24 +1739,65 @@ export function createApiRouter(): express.Router {
         });
       });
 
-      const oppositeType = type === 'found' ? 'lost' : 'found';
-      const potentialMatches = await db
-        .prepare(
-          `SELECT DISTINCT u.id, i.ticket_id FROM items i
-           JOIN profiles u ON u.id = i.user_id
-           WHERE i.type = ? AND i.category = ? AND i.status IN ('unclaimed', 'missing') AND u.id != ? AND u.notif_smart_alerts = true
-           LIMIT 5`
-        )
-        .all<{ id: string; ticket_id: string }>(oppositeType, category, user.id);
-
-      for (const match of potentialMatches) {
-        await createNotification(
-          String(match.id),
-          'smart_match',
-          `Possible match posted near ${bld.selectLabel}`,
-          `A ${title.trim()} (${ticketId}) in ${category} was just posted matching your report ${match.ticket_id}.`,
-          `/items/${ticketId}`
+      // Smart match alerts: score open opposite-type reports in the same category by building,
+      // date and shared words, then alert only the strongest few (never on category alone).
+      try {
+        const oppositeType = type === 'found' ? 'lost' : 'found';
+        const sinceIso = new Date(Date.now() - 60 * 86400000).toISOString();
+        const candidates = await db
+          .prepare(
+            `SELECT i.id, i.ticket_id, i.title, i.description, i.building, i.event_at, i.user_id,
+                    u.notif_smart_alerts AS owner_wants_alerts
+             FROM items i
+             JOIN profiles u ON u.id = i.user_id
+             WHERE i.type = ? AND i.category = ? AND i.status IN ('unclaimed', 'missing', 'verification_pending')
+               AND i.user_id != ? AND i.created_at >= ? AND u.is_suspended = false
+             ORDER BY i.created_at DESC
+             LIMIT 200`
+          )
+          .all<Record<string, unknown>>(oppositeType, category, user.id, sinceIso);
+        const ranked = rankMatches(
+          {
+            title: String(title ?? ''),
+            description: String(description ?? ''),
+            building: bld.id,
+            eventAt: typeof eventAt === 'string' ? eventAt : nowIso,
+          },
+          candidates.map((c) => ({
+            ticketId: String(c.ticket_id),
+            userId: String(c.user_id),
+            wantsAlerts: Boolean(c.owner_wants_alerts),
+            title: String(c.title),
+            description: String(c.description),
+            building: String(c.building),
+            eventAt: toIso(c.event_at),
+          }))
         );
+        const alerted = new Set<string>();
+        for (const { item: match } of ranked) {
+          if (!match.wantsAlerts || alerted.has(match.userId)) continue;
+          alerted.add(match.userId);
+          await createNotification(
+            match.userId,
+            'smart_match',
+            type === 'found' ? `Possible match for your lost ${match.title}` : `Someone may be looking for the ${match.title} you found`,
+            `A ${String(title).trim()} (${ticketId}) was just posted in ${category} near ${bld.selectLabel}. It looks similar to your report ${match.ticketId}.`,
+            `/items/${ticketId}`
+          );
+        }
+        if (ranked.length > 0 && user.notifSmartAlerts) {
+          const best = ranked[0]!.item;
+          await createNotification(
+            user.id,
+            'smart_match',
+            ranked.length === 1 ? 'We found a possible match for your report' : `We found ${ranked.length} possible matches for your report`,
+            `${best.ticketId} (${best.title}) looks similar to your ${type} report ${ticketId}. Take a look.`,
+            `/items/${best.ticketId}`
+          );
+        }
+      } catch (err) {
+        // Matching is a convenience; never fail the report because of it.
+        console.error('Smart match scan failed:', err instanceof Error ? err.message : 'Unknown error');
       }
 
       const inserted = await db.prepare(`${ITEM_SELECT_SQL} WHERE i.id = ?`).get<JoinedItemRow>(newItemId);
@@ -1502,7 +1865,25 @@ export function createApiRouter(): express.Router {
       }
       const nowIso = new Date().toISOString();
 
-      if (action === 'surrender_to_desk') {
+      if (action === 'withdraw') {
+        if (String(existing.user_id) !== user.id) {
+          res.status(403).json({ error: 'Only the person who posted this report can withdraw it.' });
+          return;
+        }
+        if (existing.status === 'claim_approved') {
+          res.status(409).json({
+            error: 'A handover meetup is already approved. Revoke the approval in Messages before withdrawing this post.',
+          });
+          return;
+        }
+        if (existing.status === 'returned' || existing.status === 'closed' || existing.status === 'archived') {
+          res.status(409).json({ error: 'This post is already returned, closed, or withdrawn.' });
+          return;
+        }
+        await withTransaction(() =>
+          archiveListingAndCloseClaims({ item: existing, actorUserId: user.id, mode: 'withdrawn' })
+        );
+      } else if (action === 'surrender_to_desk') {
         if (existing.type !== 'found') {
           res.status(400).json({ error: 'Only Found item reports can be surrendered to a Lost & Found Desk.' });
           return;
@@ -2656,6 +3037,17 @@ export function createApiRouter(): express.Router {
             entityType: 'claim',
             entityId: claimId,
           });
+          await createNotification(
+            String(claim.claimant_user_id),
+            'claim_declined',
+            String(claim.kind) === 'found_match'
+              ? `Match not confirmed for ${String(claim.item_title)}`
+              : `Claim not accepted for ${String(claim.item_title)}`,
+            String(claim.kind) === 'found_match'
+              ? `The owner says the item you submitted for ${String(claim.ticket_id)} is not theirs. Thank you for helping!`
+              : `The finder could not verify your answer for ${String(claim.ticket_id)}. If you believe this is your item, message the finder or report it to a moderator.`,
+            `/items/${String(claim.ticket_id)}`
+          );
         });
         res.json({ ok: true, status: nextStatus });
         return;
@@ -3440,7 +3832,17 @@ export function createApiRouter(): express.Router {
             .prepare(`UPDATE moderation_flags SET status = 'archived', resolved_by_user_id = ?, updated_at = ? WHERE id = ?`)
             .run(user.id, nowIso, reportId);
           if (report.item_id) {
-            await db.prepare(`UPDATE items SET status = 'archived', updated_at = ? WHERE id = ?`).run(nowIso, String(report.item_id));
+            const flaggedItem = await db
+              .prepare('SELECT * FROM items WHERE id = ?')
+              .get<Record<string, unknown>>(String(report.item_id));
+            if (flaggedItem && flaggedItem.status !== 'archived' && flaggedItem.status !== 'returned') {
+              await archiveListingAndCloseClaims({
+                item: flaggedItem,
+                actorUserId: user.id,
+                mode: 'moderator',
+                reason: report.reason ? `Reported as: ${String(report.reason)}` : null,
+              });
+            }
           }
           await recordAuditLog({
             actorUserId: user.id,
@@ -3513,6 +3915,155 @@ export function createApiRouter(): express.Router {
       }
 
       res.json({ ok: true });
+    })
+  );
+
+  router.post(
+    '/admin/items/:id/archive',
+    requireModerator,
+    asyncHandler(async (req: AuthedRequest, res) => {
+      const mod = req.user!;
+      const itemId = parseUuid(req.params.id);
+      if (!itemId) {
+        res.status(400).json({ error: 'Invalid item ID.' });
+        return;
+      }
+      const reasonRaw = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
+      const reason = reasonRaw ? reasonRaw.slice(0, 300) : null;
+      const existing = await db.prepare('SELECT * FROM items WHERE id = ?').get<Record<string, unknown>>(itemId);
+      if (!existing) {
+        res.status(404).json({ error: 'Item report not found.' });
+        return;
+      }
+      if (existing.status === 'archived') {
+        res.status(409).json({ error: 'This listing is already archived.' });
+        return;
+      }
+      if (existing.status === 'returned') {
+        res.status(409).json({ error: 'Returned listings are kept as a record and cannot be archived.' });
+        return;
+      }
+      await withTransaction(async () => {
+        await archiveListingAndCloseClaims({ item: existing, actorUserId: mod.id, mode: 'moderator', reason });
+        // Any open reports about this listing are resolved by the archive.
+        await db
+          .prepare(
+            `UPDATE moderation_flags SET status = 'archived', resolved_by_user_id = ?, updated_at = ? WHERE item_id = ? AND status = 'open'`
+          )
+          .run(mod.id, new Date().toISOString(), itemId);
+      });
+      res.json({ ok: true, status: 'archived' });
+    })
+  );
+
+  router.post(
+    '/admin/items/:id/restore',
+    requireModerator,
+    asyncHandler(async (req: AuthedRequest, res) => {
+      const mod = req.user!;
+      const itemId = parseUuid(req.params.id);
+      if (!itemId) {
+        res.status(400).json({ error: 'Invalid item ID.' });
+        return;
+      }
+      const existing = await db
+        .prepare('SELECT id, user_id, type, status, title, ticket_id FROM items WHERE id = ?')
+        .get<Record<string, unknown>>(itemId);
+      if (!existing) {
+        res.status(404).json({ error: 'Item report not found.' });
+        return;
+      }
+      if (existing.status !== 'archived') {
+        res.status(409).json({ error: 'Only archived listings can be restored.' });
+        return;
+      }
+      const nowIso = new Date().toISOString();
+      const restoredStatus = existing.type === 'found' ? 'unclaimed' : 'missing';
+      const autoArchivesAt = new Date(Date.now() + 45 * 86400000).toISOString();
+      await withTransaction(async () => {
+        await db
+          .prepare(`UPDATE items SET status = ?, auto_archives_at = ?, updated_at = ? WHERE id = ? AND status = 'archived'`)
+          .run(restoredStatus, autoArchivesAt, nowIso, itemId);
+        await recordAuditLog({
+          actorUserId: mod.id,
+          action: 'moderator_restore_item',
+          entityType: 'item',
+          entityId: itemId,
+        });
+        if (String(existing.user_id) !== mod.id) {
+          await createNotification(
+            String(existing.user_id),
+            'listing_restored',
+            `Your listing ${String(existing.ticket_id)} is visible again`,
+            `A moderator restored "${String(existing.title)}". It is back on Browse for the next 45 days.`,
+            `/items/${String(existing.ticket_id)}`
+          );
+        }
+      });
+      res.json({ ok: true, status: restoredStatus });
+    })
+  );
+
+  router.post(
+    '/admin/users/:id/role',
+    requireModerator,
+    asyncHandler(async (req: AuthedRequest, res) => {
+      const mod = req.user!;
+      const targetId = parseUuid(req.params.id);
+      const nextRole = req.body?.role;
+      if (!targetId) {
+        res.status(400).json({ error: 'Invalid user ID.' });
+        return;
+      }
+      if (nextRole !== 'moderator' && nextRole !== 'student') {
+        res.status(400).json({ error: 'Role must be "moderator" or "student".' });
+        return;
+      }
+      if (targetId === mod.id) {
+        res.status(400).json({ error: 'You cannot change your own role. Ask another moderator.' });
+        return;
+      }
+      if (
+        !(await enforceRateLimit(res, `admin:role:${mod.id}`, 20, 60 * 60 * 1000, 'Too many role changes.'))
+      ) {
+        return;
+      }
+      const target = await db
+        .prepare('SELECT id, role, is_verified, is_suspended, nickname FROM profiles WHERE id = ?')
+        .get<{ id: string; role: string; is_verified: unknown; is_suspended: unknown; nickname: string }>(targetId);
+      if (!target) {
+        res.status(404).json({ error: 'User not found.' });
+        return;
+      }
+      if (target.role === nextRole) {
+        res.json({ ok: true, role: nextRole });
+        return;
+      }
+      if (nextRole === 'moderator' && (!target.is_verified || target.is_suspended)) {
+        res.status(409).json({ error: 'Only verified, active accounts can become moderators.' });
+        return;
+      }
+      await withTransaction(async () => {
+        await db
+          .prepare('UPDATE profiles SET role = ?, updated_at = ? WHERE id = ?')
+          .run(nextRole, new Date().toISOString(), targetId);
+        await recordAuditLog({
+          actorUserId: mod.id,
+          action: nextRole === 'moderator' ? 'moderator_promote_user' : 'moderator_demote_user',
+          entityType: 'profile',
+          entityId: targetId,
+        });
+        await createNotification(
+          targetId,
+          'role_changed',
+          nextRole === 'moderator' ? 'You are now a PLMahanap moderator' : 'Your moderator access was removed',
+          nextRole === 'moderator'
+            ? `@${mod.nickname} gave you moderator access. Open the Moderator Console to review reports.`
+            : `@${mod.nickname} changed your account back to a regular student account.`,
+          nextRole === 'moderator' ? '/admin' : '/profile'
+        );
+      });
+      res.json({ ok: true, role: nextRole });
     })
   );
 

@@ -25,6 +25,10 @@ export interface ValidatedEnvConfig {
   sessionSecret: string;
   appUrl: string | null;
   cronSecret: string | null;
+  /** Where server error alerts go. Defaults to SMTP_USER when that is an email address. */
+  alertEmail: string | null;
+  /** Public contact shown on the Privacy Policy page. Optional. */
+  privacyContactEmail: string | null;
   pgSslCaCert: string | null;
   pgSslRejectUnauthorized: boolean;
   allowSimulatedOtp: boolean;
@@ -312,6 +316,24 @@ export function validateEnvironment(envSource: NodeJS.ProcessEnv = process.env):
     }
   }
 
+  // 5. Optional contact addresses
+  const simpleEmail = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
+  const rawAlertEmail = envSource.ALERT_EMAIL?.trim() || null;
+  if (rawAlertEmail && !simpleEmail.test(rawAlertEmail)) {
+    errors.push('ALERT_EMAIL must be a single email address.');
+  }
+  const rawPrivacyContact = envSource.PRIVACY_CONTACT_EMAIL?.trim() || null;
+  if (rawPrivacyContact && !simpleEmail.test(rawPrivacyContact)) {
+    errors.push('PRIVACY_CONTACT_EMAIL must be a single email address.');
+  }
+  const alertEmail =
+    rawAlertEmail && simpleEmail.test(rawAlertEmail)
+      ? rawAlertEmail
+      : smtp && simpleEmail.test(smtp.user)
+        ? smtp.user
+        : null;
+  const privacyContactEmail = rawPrivacyContact && simpleEmail.test(rawPrivacyContact) ? rawPrivacyContact : null;
+
   if (errors.length > 0) {
     throw new Error(`Configuration error: ${errors.join(' ')}`);
   }
@@ -324,6 +346,8 @@ export function validateEnvironment(envSource: NodeJS.ProcessEnv = process.env):
     sessionSecret,
     appUrl,
     cronSecret,
+    alertEmail,
+    privacyContactEmail,
     pgSslCaCert,
     pgSslRejectUnauthorized: isProduction ? true : rawPgRejectUnauth !== 'false',
     allowSimulatedOtp: !isProduction && envSource.ALLOW_SIMULATED_OTP !== 'false',

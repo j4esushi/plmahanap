@@ -1,3 +1,4 @@
+import { LegalLinks } from '../components/LegalLinks.tsx';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ArrowLeft,
@@ -124,6 +125,36 @@ export function ItemDetailsPage({ ticketOrId }: ItemDetailsPageProps) {
     }
   };
 
+  const handleModeratorArchive = async () => {
+    if (!item) return;
+    const reason = window.prompt(
+      `Archive ${item.ticketId}? It will be hidden from Browse and open claims will be closed.\n\nOptional reason for the poster:`,
+      ''
+    );
+    if (reason === null) return;
+    try {
+      await apiFetch(`/api/admin/items/${item.id}/archive`, {
+        method: 'POST',
+        body: JSON.stringify({ reason }),
+      });
+      setActionMessage(`${item.ticketId} archived. Only the poster and moderators can see it now.`);
+      await loadItem();
+    } catch (err) {
+      setActionMessage(err instanceof Error ? err.message : 'Could not archive listing.');
+    }
+  };
+
+  const handleModeratorRestore = async () => {
+    if (!item) return;
+    try {
+      await apiFetch(`/api/admin/items/${item.id}/restore`, { method: 'POST' });
+      setActionMessage(`${item.ticketId} restored and visible on Browse again.`);
+      await loadItem();
+    } catch (err) {
+      setActionMessage(err instanceof Error ? err.message : 'Could not restore listing.');
+    }
+  };
+
   if (loading) {
     return (
       <div className="min-h-screen flex flex-col bg-background text-on-background">
@@ -208,7 +239,7 @@ export function ItemDetailsPage({ ticketOrId }: ItemDetailsPageProps) {
             <span>Back to Browse Feed</span>
           </a>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-3">
             <span className="font-mono text-mono-sm text-on-surface-muted">Ticket: {item.ticketId}</span>
             {user && !isOwnPost && (
               <button
@@ -217,6 +248,24 @@ export function ItemDetailsPage({ ticketOrId }: ItemDetailsPageProps) {
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-outline-variant bg-surface text-on-surface-muted hover:text-lost font-label text-label-sm"
               >
                 <Flag className="w-3.5 h-3.5" /> Flag Listing
+              </button>
+            )}
+            {user?.role === 'moderator' && item.status !== 'archived' && item.status !== 'returned' && (
+              <button
+                type="button"
+                onClick={() => void handleModeratorArchive()}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-lost/40 bg-surface text-lost hover:bg-lost-container font-label text-label-sm"
+              >
+                Archive listing
+              </button>
+            )}
+            {user?.role === 'moderator' && item.status === 'archived' && (
+              <button
+                type="button"
+                onClick={() => void handleModeratorRestore()}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-outline-variant bg-surface text-found hover:bg-found-container font-label text-label-sm"
+              >
+                Restore listing
               </button>
             )}
           </div>
@@ -635,9 +684,10 @@ export function ItemDetailsPage({ ticketOrId }: ItemDetailsPageProps) {
           <section className="pt-4 space-y-4">
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="font-headline text-headline-sm text-on-surface">Similar &amp; nearby found items</h2>
+                <h2 className="font-headline text-headline-sm text-on-surface">Possible matches &amp; nearby items</h2>
                 <p className="font-body text-body-sm text-on-surface-muted">
-                  Other recent items reported around {item.buildingLabel || getBuildingByCodeOrName(item.building).selectLabel} and nearby buildings.
+                  {item.type === 'lost' ? 'Found' : 'Lost'} reports that look similar first, then other recent items around{' '}
+                  {item.buildingLabel || getBuildingByCodeOrName(item.building).selectLabel}.
                 </p>
               </div>
               <a
@@ -689,9 +739,12 @@ export function ItemDetailsPage({ ticketOrId }: ItemDetailsPageProps) {
 
       <footer className="bg-primary text-on-primary mt-12">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <p className="font-body text-body-sm opacity-85">
-            PLMahanap is an independent student-built platform and is not officially affiliated with Pamantasan ng Lungsod ng Maynila (PLM).
-          </p>
+          <div className="flex flex-col items-center sm:items-start gap-1">
+            <p className="font-body text-body-sm opacity-85">
+              PLMahanap is an independent student-built platform and is not officially affiliated with Pamantasan ng Lungsod ng Maynila (PLM).
+            </p>
+            <LegalLinks className="text-accent" />
+          </div>
           <a
             href="/browse"
             onClick={(e) => {

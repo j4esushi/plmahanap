@@ -125,6 +125,54 @@ export function AdminDashboardPage() {
     }
   };
 
+  const handleItemArchiveToggle = async (it: PublicItemDTO) => {
+    let body: string | undefined;
+    if (it.status !== 'archived') {
+      const reason = window.prompt(
+        `Archive ${it.ticketId} "${it.title}"? It will be hidden from Browse and open claims will be closed.\n\nOptional reason for the poster:`,
+        ''
+      );
+      if (reason === null) return;
+      body = JSON.stringify({ reason });
+    }
+    setBusyAction(`item-${it.id}`);
+    setError(null);
+    try {
+      await apiFetch(`/api/admin/items/${it.id}/${it.status === 'archived' ? 'restore' : 'archive'}`, {
+        method: 'POST',
+        body,
+      });
+      await loadAdminOverview();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not update this listing.');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleRoleChange = async (u: AdminUserDTO) => {
+    const nextRole = u.role === 'moderator' ? 'student' : 'moderator';
+    const ok = window.confirm(
+      nextRole === 'moderator'
+        ? `Make ${u.nickname} (${u.email}) a moderator?\n\nModerators can see student emails, archive listings and suspend accounts.`
+        : `Remove moderator access from ${u.nickname} (${u.email})?`
+    );
+    if (!ok) return;
+    setBusyAction(`role-${u.id}`);
+    setError(null);
+    try {
+      await apiFetch(`/api/admin/users/${u.id}/role`, {
+        method: 'POST',
+        body: JSON.stringify({ role: nextRole }),
+      });
+      await loadAdminOverview();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not change this role.');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
   const listingReports = reports.filter((r) => r.targetType === 'listing');
   const chatReports = reports.filter((r) => r.targetType === 'chat');
   const openQueueCount = reports.filter((r) => r.status === 'open').length;
@@ -677,7 +725,9 @@ export function AdminDashboardPage() {
                           <td className="px-5 py-3.5">
                             <span
                               className={`px-2.5 py-1 rounded-full font-label text-label-sm ${
-                                it.status === 'returned' || it.status === 'closed'
+                                it.status === 'archived'
+                                  ? 'bg-surface-muted text-on-surface-muted'
+                                  : it.status === 'returned' || it.status === 'closed'
                                   ? 'bg-returned-container text-on-returned-container'
                                   : it.type === 'lost'
                                   ? 'bg-lost-container text-on-lost-container'
@@ -688,10 +738,10 @@ export function AdminDashboardPage() {
                                 ? 'Unclaimed'
                                 : it.status === 'missing'
                                 ? 'Lost'
-                                : it.status.replace('_', ' ')}
+                                : it.status.replaceAll('_', ' ')}
                             </span>
                           </td>
-                          <td className="px-5 py-3.5 text-right">
+                          <td className="px-5 py-3.5 text-right whitespace-nowrap">
                             <button
                               type="button"
                               onClick={() => navigate(`/items/${it.ticketId}`)}
@@ -699,6 +749,18 @@ export function AdminDashboardPage() {
                             >
                               View
                             </button>
+                            {it.status !== 'returned' && (
+                              <button
+                                type="button"
+                                disabled={busyAction === `item-${it.id}`}
+                                onClick={() => void handleItemArchiveToggle(it)}
+                                className={`ml-4 font-label text-label-md hover:underline disabled:opacity-50 ${
+                                  it.status === 'archived' ? 'text-found' : 'text-lost'
+                                }`}
+                              >
+                                {it.status === 'archived' ? 'Restore' : 'Archive'}
+                              </button>
+                            )}
                           </td>
                         </tr>
                       ))}
@@ -757,20 +819,34 @@ export function AdminDashboardPage() {
                               </span>
                             )}
                           </td>
-                          <td className="px-5 py-3.5 text-right">
-                            {u.role === 'moderator' ? (
-                              <span className="font-label text-label-sm text-on-surface-muted">Protected</span>
+                          <td className="px-5 py-3.5 text-right whitespace-nowrap">
+                            {u.id === user?.id ? (
+                              <span className="font-label text-label-sm text-on-surface-muted">You</span>
                             ) : (
-                              <button
-                                type="button"
-                                disabled={busyAction === `user-${u.id}`}
-                                onClick={() => void handleToggleSuspend(u.id)}
-                                className={`font-label text-label-md hover:underline disabled:opacity-50 ${
-                                  u.isSuspended ? 'text-found' : 'text-lost'
-                                }`}
-                              >
-                                {u.isSuspended ? 'Reactivate' : 'Suspend'}
-                              </button>
+                              <>
+                                {(u.role === 'moderator' || (u.isVerified && !u.isSuspended)) && (
+                                  <button
+                                    type="button"
+                                    disabled={busyAction === `role-${u.id}`}
+                                    onClick={() => void handleRoleChange(u)}
+                                    className="font-label text-label-md text-primary hover:underline disabled:opacity-50"
+                                  >
+                                    {u.role === 'moderator' ? 'Remove moderator' : 'Make moderator'}
+                                  </button>
+                                )}
+                                {u.role !== 'moderator' && (
+                                  <button
+                                    type="button"
+                                    disabled={busyAction === `user-${u.id}`}
+                                    onClick={() => void handleToggleSuspend(u.id)}
+                                    className={`ml-4 font-label text-label-md hover:underline disabled:opacity-50 ${
+                                      u.isSuspended ? 'text-found' : 'text-lost'
+                                    }`}
+                                  >
+                                    {u.isSuspended ? 'Reactivate' : 'Suspend'}
+                                  </button>
+                                )}
+                              </>
                             )}
                           </td>
                         </tr>

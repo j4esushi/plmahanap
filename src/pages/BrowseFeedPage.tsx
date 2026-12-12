@@ -1,17 +1,29 @@
+import { LegalLinks } from '../components/LegalLinks.tsx';
 import React, { useEffect, useState } from 'react';
 import { ArrowRight, Calendar, EyeOff, MapPin, PlusCircle, Search, SearchX } from 'lucide-react';
 import { apiFetch, formatShortDate } from '../api/client.ts';
 import { PortalNavbar } from '../components/PortalNavbar.tsx';
 import { useRouter } from '../context/RouterContext.tsx';
 import { ITEM_CATEGORIES, PLM_BUILDINGS, getBuildingByCodeOrName } from '../shared/domain.ts';
-import { filterItems, type PublicItemDTO } from '../shared/filters.ts';
+import type { PublicItemDTO } from '../shared/filters.ts';
 import { formatAutoArchiveCountdown } from '../shared/masking.ts';
+
+const PAGE_SIZE = 24;
+
+interface ItemsPage {
+  items: PublicItemDTO[];
+  matchCount: number;
+  hasMore: boolean;
+}
 
 export function BrowseFeedPage() {
   const { navigate, getParam } = useRouter();
 
-  const [allItems, setAllItems] = useState<PublicItemDTO[]>([]);
+  const [items, setItems] = useState<PublicItemDTO[]>([]);
+  const [matchCount, setMatchCount] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
 
@@ -25,13 +37,37 @@ export function BrowseFeedPage() {
   const [custody, setCustody] = useState<'all' | 'With Finder' | 'Surrendered'>('all');
   const [searchQuery, setSearchQuery] = useState<string>(() => getParam('q') || '');
 
+  // Debounce typing so each keystroke doesn't hit the server.
+  const [debouncedQuery, setDebouncedQuery] = useState(searchQuery);
+  useEffect(() => {
+    const t = window.setTimeout(() => setDebouncedQuery(searchQuery.trim()), 300);
+    return () => window.clearTimeout(t);
+  }, [searchQuery]);
+
+  const buildQuery = (offset: number) => {
+    const params = new URLSearchParams({
+      type: activeType,
+      status: activeStatus,
+      category: activeCat,
+      building,
+      custody,
+      limit: String(PAGE_SIZE),
+      offset: String(offset),
+    });
+    if (debouncedQuery) params.set('q', debouncedQuery);
+    return `/api/items?${params.toString()}`;
+  };
+
   useEffect(() => {
     let active = true;
     setLoading(true);
     setLoadError(null);
-    apiFetch<{ items: PublicItemDTO[] }>('/api/items')
+    apiFetch<ItemsPage>(buildQuery(0))
       .then((res) => {
-        if (active) setAllItems(res.items);
+        if (!active) return;
+        setItems(res.items);
+        setMatchCount(res.matchCount);
+        setHasMore(res.hasMore);
       })
       .catch((err) => {
         if (active) setLoadError(err instanceof Error ? err.message : 'Unable to load campus items right now.');
@@ -42,16 +78,28 @@ export function BrowseFeedPage() {
     return () => {
       active = false;
     };
-  }, [reloadNonce]);
+    // buildQuery only reads the filter values listed here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reloadNonce, activeType, activeStatus, activeCat, building, custody, debouncedQuery]);
 
-  const filtered = filterItems(allItems, {
-    type: activeType,
-    status: activeStatus,
-    category: activeCat,
-    building,
-    custody,
-    query: searchQuery,
-  });
+  const loadMore = async () => {
+    setLoadingMore(true);
+    try {
+      const res = await apiFetch<ItemsPage>(buildQuery(items.length));
+      setItems((prev) => {
+        const seen = new Set(prev.map((i) => i.id));
+        return [...prev, ...res.items.filter((i) => !seen.has(i.id))];
+      });
+      setMatchCount(res.matchCount);
+      setHasMore(res.hasMore);
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : 'Unable to load more items.');
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
+  const filtered = items;
 
   const resetFilters = () => {
     setSearchQuery('');
@@ -225,7 +273,9 @@ export function BrowseFeedPage() {
         </div>
 
         <p className="font-body text-body-md text-on-surface-muted">
-          Showing {filtered.length} {activeStatus} listing{filtered.length === 1 ? '' : 's'}
+          {loading
+            ? 'Loading listings…'
+            : `Showing ${filtered.length} of ${matchCount} ${activeStatus} listing${matchCount === 1 ? '' : 's'}`}
         </p>
 
         {loading ? (
@@ -336,6 +386,18 @@ export function BrowseFeedPage() {
                 </article>
               );
             })}
+            {hasMore && (
+              <div className="col-span-full flex justify-center pt-2">
+                <button
+                  type="button"
+                  disabled={loadingMore}
+                  onClick={() => void loadMore()}
+                  className="px-6 py-2.5 rounded border border-outline-variant bg-surface text-on-surface font-label text-label-lg hover:bg-surface-muted disabled:opacity-60"
+                >
+                  {loadingMore ? 'Loading…' : `Load more (${matchCount - filtered.length} more)`}
+                </button>
+              </div>
+            )}
           </div>
         ) : (
           <div className="bg-surface rounded-xl border border-outline-variant p-8 text-center max-w-lg mx-auto space-y-3">
@@ -376,9 +438,12 @@ export function BrowseFeedPage() {
 
       <footer className="bg-primary text-on-primary mt-12">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <p className="font-body text-body-sm opacity-85">
-            PLMahanap · Independent Student-Built Platform · Not officially affiliated with PLM.
-          </p>
+          <div className="flex flex-col items-center sm:items-start gap-1">
+            <p className="font-body text-body-sm opacity-85">
+              PLMahanap · Independent Student-Built Platform · Not officially affiliated with PLM.
+            </p>
+            <LegalLinks className="text-accent" />
+          </div>
           <a
             href="/report"
             onClick={(e) => {

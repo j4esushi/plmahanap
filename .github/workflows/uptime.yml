@@ -1,0 +1,70 @@
+name: Uptime check
+
+# Every 2 hours: checks the live site and its database. If it is down, opens (or updates)
+# an issue assigned to the repository owner, so GitHub emails them. Closes it on recovery.
+on:
+  schedule:
+    - cron: '17 */2 * * *'
+  workflow_dispatch:
+
+permissions:
+  issues: write
+  contents: read
+
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SITE_URL: https://plmahanap.vercel.app
+    steps:
+      - name: Check site and database health
+        id: health
+        run: |
+          set +e
+          status=$(curl -sS -o body.txt -w '%{http_code}' --max-time 30 --retry 3 --retry-delay 20 --retry-all-errors "$SITE_URL/api/health?deep=1")
+          home=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 --retry 2 --retry-delay 10 "$SITE_URL/")
+          echo "API health: HTTP $status $(head -c 200 body.txt)"
+          echo "Home page: HTTP $home"
+          if [ "$status" = "200" ] && [ "$home" = "200" ]; then
+            echo "healthy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "healthy=false" >> "$GITHUB_OUTPUT"
+            echo "detail=API health HTTP $status, home page HTTP $home" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Open or update outage issue
+        if: steps.health.outputs.healthy == 'false'
+        uses: actions/github-script@v7
+        env:
+          DETAIL: ${{ steps.health.outputs.detail }}
+        with:
+          script: |
+            const title = 'Site is down: plmahanap.vercel.app';
+            const { owner, repo } = context.repo;
+            const open = await github.rest.issues.listForRepo({ owner, repo, state: 'open', labels: 'uptime' });
+            const body = `Uptime check failed at ${new Date().toISOString()}.\n\n${process.env.DETAIL}\n\n` +
+              `Run: ${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}\n\n` +
+              'Check Vercel → plmahanap → Logs, and Supabase → project status.';
+            if (open.data.length > 0) {
+              await github.rest.issues.createComment({ owner, repo, issue_number: open.data[0].number, body });
+            } else {
+              await github.rest.issues.create({ owner, repo, title, body, labels: ['uptime'], assignees: [owner] });
+            }
+            core.setFailed(process.env.DETAIL);
+
+      - name: Close outage issue after recovery
+        if: steps.health.outputs.healthy == 'true'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const open = await github.rest.issues.listForRepo({ owner, repo, state: 'open', labels: 'uptime' });
+            for (const issue of open.data) {
+              await github.rest.issues.createComment({ owner, repo, issue_number: issue.number, body: `Recovered at ${new Date().toISOString()}.` });
+              await github.rest.issues.update({ owner, repo, issue_number: issue.number, state: 'closed' });
+            }

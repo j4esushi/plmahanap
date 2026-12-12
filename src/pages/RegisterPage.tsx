@@ -306,7 +306,15 @@ export function RegisterPage() {
                   className="mt-0.5 rounded border-outline text-primary focus:ring-primary shrink-0"
                 />
                 <span className="font-body text-body-sm text-on-surface-muted">
-                  I agree to the <span className="font-medium text-on-surface">Privacy Policy &amp; Terms</span>. I
+                  I agree to the{' '}
+                  <a href="/privacy" target="_blank" rel="noopener" className="font-medium text-primary underline">
+                    Privacy Policy
+                  </a>{' '}
+                  and{' '}
+                  <a href="/terms" target="_blank" rel="noopener" className="font-medium text-primary underline">
+                    Terms of Use
+                  </a>
+                  . I
                   understand that PLMahanap collects <span className="font-medium text-on-surface">no student numbers</span>{' '}
                   and that all uploaded item photos are{' '}
                   <span className="font-medium text-on-surface">permanently purged 7 days after a ticket is marked Returned</span>.

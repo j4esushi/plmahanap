@@ -53,6 +53,26 @@ export function MyReportsPage() {
     }
   };
 
+  const handleWithdraw = async (item: PublicItemDTO) => {
+    const ok = window.confirm(
+      `Withdraw "${item.title}" (${item.ticketId})?\n\nIt will be hidden from Browse and any pending claims on it will be closed. A moderator can restore it if needed.`
+    );
+    if (!ok) return;
+    setSavingAction(item.id);
+    setError(null);
+    try {
+      await apiFetch(`/api/items/${item.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ action: 'withdraw' }),
+      });
+      await loadReports();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not withdraw this post.');
+    } finally {
+      setSavingAction(null);
+    }
+  };
+
   const handleConfirmReturned = async (itemId: string) => {
     setSavingAction(itemId);
     setError(null);
@@ -304,6 +324,18 @@ export function MyReportsPage() {
                                 className="px-2.5 py-1 rounded border border-outline-variant bg-surface text-on-surface hover:bg-surface-muted font-label text-label-sm whitespace-nowrap"
                               >
                                 Edit Post
+                              </button>
+                            )}
+
+                            {!isClosedOrReturned && item.status !== 'claim_approved' && (
+                              <button
+                                type="button"
+                                disabled={savingAction === item.id}
+                                onClick={() => void handleWithdraw(item)}
+                                aria-label={`Withdraw post ${item.ticketId}`}
+                                className="px-2.5 py-1 rounded border border-lost/40 bg-surface text-lost hover:bg-lost-container font-label text-label-sm disabled:opacity-60 whitespace-nowrap"
+                              >
+                                Withdraw
                               </button>
                             )}
 

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 
-const PUBLIC_SITEMAP_PATHS = ['/', '/browse', '/login', '/register'];
+const PUBLIC_SITEMAP_PATHS = ['/', '/browse', '/login', '/register', '/privacy', '/terms'];
 
 /** Resolves the canonical site origin at build time (APP_URL, else Vercel's production domain). */
 function resolveSiteOrigin(): string | null {

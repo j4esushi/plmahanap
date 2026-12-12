@@ -17,6 +17,8 @@ const NotificationsPage = lazy(() => import('./pages/NotificationsPage.tsx').the
 const ProfilePage = lazy(() => import('./pages/ProfilePage.tsx').then((m) => ({ default: m.ProfilePage })));
 const RegisterPage = lazy(() => import('./pages/RegisterPage.tsx').then((m) => ({ default: m.RegisterPage })));
 const ReportItemPage = lazy(() => import('./pages/ReportItemPage.tsx').then((m) => ({ default: m.ReportItemPage })));
+const PrivacyPolicyPage = lazy(() => import('./pages/LegalPages.tsx').then((m) => ({ default: m.PrivacyPolicyPage })));
+const TermsPage = lazy(() => import('./pages/LegalPages.tsx').then((m) => ({ default: m.TermsPage })));
 const VerifyEmailResetPage = lazy(() => import('./pages/VerifyEmailResetPage.tsx').then((m) => ({ default: m.VerifyEmailResetPage })));
 
 function PageLoading() {
@@ -201,6 +203,12 @@ function AppRoutes() {
   }
   if (pathname === '/browse') {
     return <BrowseFeedPage />;
+  }
+  if (pathname === '/privacy') {
+    return <PrivacyPolicyPage />;
+  }
+  if (pathname === '/terms') {
+    return <TermsPage />;
   }
   if (pathname.startsWith('/items/')) {
     const ticketOrId = decodeURIComponent(pathname.slice('/items/'.length).replace(/\/+$/, ''));

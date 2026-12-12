@@ -34,11 +34,36 @@ let pgPool: Pool | null = null;
 let localSqlite: LocalSqliteLike | null = null;
 let connectionPromise: Promise<void> | null = null;
 
-type TxContext =
+type TxContext = (
   | { dialect: 'postgres'; client: PoolClient }
-  | { dialect: 'sqlite'; sqlite: LocalSqliteLike };
+  | { dialect: 'sqlite'; sqlite: LocalSqliteLike }
+) & { afterCommit: Array<() => void> };
 
 const txStorage = new AsyncLocalStorage<TxContext>();
+
+/**
+ * Runs `fn` once the surrounding transaction has committed (or immediately when not in one).
+ * Callbacks are dropped if the transaction rolls back, and they run outside the transaction's
+ * async context, so any queries they start use the pool rather than the finished client.
+ */
+export function runAfterCommit(fn: () => void): void {
+  const tx = txStorage.getStore();
+  if (tx) {
+    tx.afterCommit.push(fn);
+    return;
+  }
+  fn();
+}
+
+function flushAfterCommit(callbacks: Array<() => void>): void {
+  for (const cb of callbacks) {
+    try {
+      cb();
+    } catch (err) {
+      console.error('after-commit callback failed:', err instanceof Error ? err.message : 'Unknown error');
+    }
+  }
+}
 
 export function isPostgresActive(): boolean {
   return Boolean(pgPool);
@@ -647,8 +672,10 @@ export async function withTransaction<T>(fn: () => Promise<T>): Promise<T> {
     const client = await pgPool.connect();
     try {
       await client.query('BEGIN');
-      const result = await txStorage.run({ dialect: 'postgres', client }, fn);
+      const afterCommit: Array<() => void> = [];
+      const result = await txStorage.run({ dialect: 'postgres', client, afterCommit }, fn);
       await client.query('COMMIT');
+      flushAfterCommit(afterCommit);
       return result;
     } catch (err) {
       try {
@@ -672,9 +699,13 @@ export async function withTransaction<T>(fn: () => Promise<T>): Promise<T> {
   const sqlite = localSqlite!;
   try {
     sqlite.exec('BEGIN IMMEDIATE;');
+    const afterCommit: Array<() => void> = [];
     try {
-      const result = await txStorage.run({ dialect: 'sqlite', sqlite }, fn);
+      const result = await txStorage.run({ dialect: 'sqlite', sqlite, afterCommit }, fn);
       sqlite.exec('COMMIT;');
+      // Release the SQLite queue before callbacks so they can open their own transactions.
+      release();
+      flushAfterCommit(afterCommit);
       return result;
     } catch (err) {
       try {

@@ -2,7 +2,7 @@
   "name": "plmahanap",
   "private": true,
   "version": "1.0.0",
-  "description": "PLMahanap \u2014 campus Lost & Found for the Pamantasan ng Lungsod ng Maynila (PLM) community.",
+  "description": "PLMahanap — campus Lost & Found for the Pamantasan ng Lungsod ng Maynila (PLM) community.",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
@@ -11,9 +11,10 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "lint": "oxlint",
-    "test": "DOTENV_CONFIG_PATH=/dev/null tsx --test --test-concurrency=1 src/shared/domain.test.ts server/production.test.ts server/security.test.ts server/sequence.test.ts",
+    "test": "DOTENV_CONFIG_PATH=/dev/null tsx --test --test-concurrency=1 src/shared/domain.test.ts server/production.test.ts server/security.test.ts server/sequence.test.ts server/features.test.ts",
     "check": "npm run typecheck && npm run lint && npm run test && npm run build",
     "db:migrate": "tsx scripts/apply-migrations.ts",
+    "db:restore": "tsx scripts/restore-backup.ts",
     "clean": "rm -rf dist"
   },
   "engines": {
@@ -21,6 +22,7 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
+    "@vercel/functions": "^4.0.0",
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
     "lucide-react": "^0.546.0",

@@ -13,6 +13,18 @@
 | Auth | App-managed HttpOnly session cookies with 6-digit email OTP over SMTP (Nodemailer) |
 | Local dev | Zero-config fallback to local SQLite (`node:sqlite`) and local file storage in `./data` |
 
+## Features
+
+- Report lost or found items with photos (EXIF stripped, IDs blurred for the public) and a campus map pin
+- Browse with search and filters, loaded in pages of 24
+- Possible-match alerts scored by category, building, date and shared words
+- Ownership claims with security questions, chat, and PIN-confirmed handovers
+- In-app notifications plus optional email alerts (per-user preferences)
+- Withdraw your own post; delete your account and its data from the Profile page
+- Moderator Console: review reports, archive/restore any listing, suspend users, add/remove moderators
+- Privacy Policy (`/privacy`) and Terms of Use (`/terms`)
+- Daily maintenance cron with weekly database backups, error-alert emails and an uptime monitor
+
 ## Quick start (local)
 
 Requirements: **Node.js 22** (22.13 or newer) and **bun** (the lockfile is `bun.lock`; `npm install` also works).
@@ -40,9 +52,10 @@ To develop against a real Supabase project, set all four `SUPABASE_*` variables 
 | `npm start` | Serves `dist/` and the API in production mode (self-hosting; Vercel doesn't use this) |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run lint` | `oxlint` (correctness rules plus React hooks) |
-| `npm test` | Node test runner: domain, production-config, security, and sequence suites |
+| `npm test` | Node test runner: domain, production-config, security, sequence and feature suites |
 | `npm run check` | typecheck, lint, test and build |
 | `npm run db:migrate` | Applies `supabase/migrations/*.sql` to `SUPABASE_DATABASE_URL`. Idempotent and tracked in `public.schema_migrations` |
+| `npm run db:restore -- <file> [--apply]` | Restores a weekly backup from the `db-backups` bucket. Dry run by default; inserts only missing rows |
 
 ## Project layout
 
@@ -52,7 +65,8 @@ server/                      Express app, routes, auth, DB layer, storage, env v
 src/                         React app (pages, components, contexts, shared domain logic)
 supabase/migrations/         Sequential, idempotent SQL migrations (schema, RLS, grants, buckets)
 supabase/tests/              Local-only stub to validate migrations on plain PostgreSQL
-scripts/                     Migration runner and one-off legacy data migration scripts
+scripts/                     Migration runner, backup restore, and one-off legacy data migration scripts
+.github/workflows/           Uptime monitor (opens an issue when the live site is down)
 public/                      Static assets, icons, robots.txt, web manifest
 vercel.json                  Build output, rewrites, security headers (CSP/HSTS), cron, function config
 ```

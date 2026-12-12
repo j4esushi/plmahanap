@@ -1,3 +1,4 @@
+import { LegalLinks } from '../components/LegalLinks.tsx';
 import React, { useEffect, useState } from 'react';
 import {
   AlertCircle,
@@ -476,6 +477,7 @@ export function LandingPage() {
           <p className="font-body text-body-sm opacity-80">
             PLMahanap is an independent student-built platform and is not officially affiliated with Pamantasan ng Lungsod ng Maynila (PLM).
           </p>
+          <LegalLinks className="mt-2 text-accent" />
         </div>
       </footer>
     </div>

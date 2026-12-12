@@ -1,3 +1,4 @@
+import { LegalLinks } from '../components/LegalLinks.tsx';
 import React, { useEffect, useRef, useState } from 'react';
 import { BadgeCheck, ChevronDown, Lock, MailCheck, Search, ShieldCheck } from 'lucide-react';
 import { apiFetch, uploadImageFile } from '../api/client.ts';
@@ -26,6 +27,32 @@ export function ProfilePage() {
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photoUpdated, setPhotoUpdated] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteConfirm, setDeleteConfirm] = useState('');
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const handleDeleteAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setDeleteError(null);
+    if (deleteConfirm !== 'DELETE') {
+      setDeleteError('Type DELETE in capital letters to confirm.');
+      return;
+    }
+    setDeleteBusy(true);
+    try {
+      await apiFetch('/api/profile/delete', {
+        method: 'POST',
+        body: JSON.stringify({ password: deletePassword, confirmText: deleteConfirm }),
+      });
+      setUserDirect(null);
+      navigate('/');
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : 'Could not delete your account.');
+    } finally {
+      setDeleteBusy(false);
+    }
+  };
 
   const collegeWrapRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -393,7 +420,7 @@ export function ProfilePage() {
               <div>
                 <p className="font-title text-title-md text-on-surface">Claim &amp; verification updates</p>
                 <p className="font-body text-body-sm text-on-surface-muted">
-                  Notify me when a finder or owner responds to my ownership verification
+                  Claims on my posts, claim decisions, new chat messages and withdrawn listings
                 </p>
               </div>
               <input
@@ -411,7 +438,7 @@ export function ProfilePage() {
               <div>
                 <p className="font-title text-title-md text-on-surface">Smart item match alerts</p>
                 <p className="font-body text-body-sm text-on-surface-muted">
-                  Alert me when a found item matches my lost report category
+                  Alert me when a new report looks like a match for one of mine (same category, place, date or words)
                 </p>
               </div>
               <input
@@ -426,12 +453,78 @@ export function ProfilePage() {
               />
             </label>
           </section>
+
+          {/* Delete account */}
+          <section
+            aria-labelledby="delete-account-heading"
+            className="bg-surface rounded-xl border border-lost/40 p-6 space-y-4"
+          >
+            <div>
+              <h3 id="delete-account-heading" className="font-headline text-headline-sm text-lost">
+                Delete my account
+              </h3>
+              <p className="font-body text-body-sm text-on-surface-muted mt-1">
+                This permanently deletes your profile, your lost and found posts and their photos, your claims, chats
+                and notifications. It cannot be undone. Read what we keep in the{' '}
+                <a
+                  href="/privacy"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    navigate('/privacy');
+                  }}
+                  className="text-primary underline"
+                >
+                  Privacy Policy
+                </a>
+                .
+              </p>
+            </div>
+            <form onSubmit={(e) => void handleDeleteAccount(e)} className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="block">
+                <span className="font-label text-label-md text-on-surface">Your password</span>
+                <input
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                  value={deletePassword}
+                  onChange={(e) => setDeletePassword(e.target.value)}
+                  className="mt-1 w-full px-3.5 py-2 rounded border border-outline-variant bg-surface text-body-md text-on-surface"
+                />
+              </label>
+              <label className="block">
+                <span className="font-label text-label-md text-on-surface">Type DELETE to confirm</span>
+                <input
+                  type="text"
+                  autoComplete="off"
+                  required
+                  value={deleteConfirm}
+                  onChange={(e) => setDeleteConfirm(e.target.value)}
+                  className="mt-1 w-full px-3.5 py-2 rounded border border-outline-variant bg-surface text-body-md text-on-surface"
+                />
+              </label>
+              {deleteError && (
+                <p role="alert" className="sm:col-span-2 font-body text-body-sm text-lost">
+                  {deleteError}
+                </p>
+              )}
+              <div className="sm:col-span-2">
+                <button
+                  type="submit"
+                  disabled={deleteBusy || deleteConfirm !== 'DELETE' || !deletePassword}
+                  className="px-4 py-2 rounded bg-lost text-on-lost font-label text-label-lg hover:opacity-90 disabled:opacity-50"
+                >
+                  {deleteBusy ? 'Deleting…' : 'Permanently delete my account'}
+                </button>
+              </div>
+            </form>
+          </section>
         </main>
       </div>
 
       <footer className="bg-primary text-on-primary py-5 px-4 sm:px-6 lg:px-8">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-body-sm">
           <span>PLMahanap · Independent Student-Built Platform · Not officially affiliated with PLM.</span>
+          <LegalLinks className="text-accent" />
           <button
             type="button"
             onClick={() => navigate('/browse')}

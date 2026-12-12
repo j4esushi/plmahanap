@@ -133,6 +133,8 @@ All variables are **server-side secrets**. The frontend reads nothing from the e
 | `SUPABASE_DB_CA_CERT` | ✅ | no | Contents of the downloaded Supabase CA `.crt`. Paste the PEM; multi-line values are fine |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `SMTP_FROM` | ✅ | `SMTP_PASS` never | OTP email delivery |
 | `PG_POOL_MAX` | optional | no | Connections per function instance (default 2) |
+| `ALERT_EMAIL` | optional | no | Receives server-error and failed-backup emails. Defaults to `SMTP_USER` when it is an email address |
+| `PRIVACY_CONTACT_EMAIL` | optional | no | Contact shown on `/privacy`. When empty the page says "reply to any PLMahanap email" |
 
 **Environments:** add the variables to **Production**. Preview deployments also run with production safety checks, so they need the same set. Point Preview at a **separate Supabase project** if you don't want preview builds touching production data. `ALLOW_SIMULATED_OTP` and `SEED_DEMO_PASSWORD` are ignored in production.
 
@@ -164,17 +166,32 @@ Then, in the browser:
 4. Check the Vercel dashboard → Cron Jobs to confirm the maintenance job is listed.
 
 ### Promote the first moderator 🔐
-Moderators are regular accounts with an elevated role. After the person has registered and verified their email, run this in the Supabase SQL Editor:
+Moderators are regular accounts with an elevated role. The **first** one must be set in the database. After the person has registered and verified their email, run this in the Supabase SQL Editor:
 
 ```sql
 UPDATE public.profiles SET role = 'moderator', updated_at = NOW()
 WHERE email = 'firstname.lastname@plm.edu.ph';
 ```
 
+After that, moderators add or remove other moderators in **Moderator Console → User accounts → Make moderator / Remove moderator**. Nobody can change their own role, and the last moderator cannot delete their account.
+
 ---
 
 ## 5. Operations notes
-- **Backups:** Supabase Free plan has no point-in-time recovery. Schedule `pg_dump` exports or upgrade the plan before relying on this in production.
+- **Backups:** the daily cron also writes a weekly snapshot of every app table (gzipped JSON) to the private Supabase Storage bucket **`db-backups`**, keeping 30 days. Sessions, OTP codes and rate-limit rows are left out. A failed backup emails `ALERT_EMAIL`.
+  - Force one now: `curl -H "Authorization: Bearer $CRON_SECRET" "https://<your-domain>/api/cron/maintenance?backup=force"`.
+  - These live in the same Supabase project, so they protect against mistakes, not against losing the project. Download one now and then (Supabase → Storage → `db-backups` → Download) and keep it somewhere private.
+  - Restore (never deletes or overwrites; existing rows are skipped):
+    ```bash
+    export SUPABASE_DATABASE_URL="<session pooler URI, port 5432>"
+    export SUPABASE_DB_CA_CERT="$(cat ~/Downloads/prod-ca-2021.crt)"
+    npm run db:restore -- ./backup-2026-12-20T02-00-00-000Z.json.gz           # dry run: shows counts
+    npm run db:restore -- ./backup-2026-12-20T02-00-00-000Z.json.gz --apply   # writes missing rows
+    ```
+  - Photos in `item-originals` / `item-previews` are not in the snapshot.
+- **Uptime:** `.github/workflows/uptime.yml` checks `/api/health?deep=1` (API + database) every 2 hours. On failure it opens a GitHub issue labelled `uptime` assigned to the repo owner (GitHub emails you), and closes it on recovery. It uses about 360 Actions minutes a month on a private repo.
+- **Error alerts:** unexpected API errors (HTTP 500) email `ALERT_EMAIL`, at most once per 30 minutes for the same endpoint and error.
+- **Email alerts to users:** claims, claim decisions, chat messages (at most one email per 30 minutes per person), possible matches, withdrawn/archived listings and role changes are emailed when the user's profile has *PLM Email & In-App Alerts* selected and the matching toggle on. Each user gets at most 40 alert emails a day. Gmail allows about 500 sent emails a day per account; use a transactional provider (Brevo, Resend, SES) if you outgrow that.
 - **Rotating `SESSION_SECRET`** signs everyone out and makes pending handover PINs undecryptable. Rotate only when needed.
 - **Logs:** Vercel → Project → Logs. API errors are logged by message only, without request bodies.
 - **Rate limits** (login, registration, OTP, uploads, reports) are stored in Postgres, so they hold across serverless instances.
