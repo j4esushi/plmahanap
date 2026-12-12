@@ -38,7 +38,17 @@ export async function apiFetch<T>(url: string, options: RequestInit = {}): Promi
   return data as T;
 }
 
-export async function readFileAsDataUrl(file: File): Promise<string> {
+/** Largest original file we will attempt to process in the browser before compressing. */
+const MAX_SOURCE_IMAGE_BYTES = 20 * 1024 * 1024;
+/**
+ * Upload payloads are sent as base64 JSON. Vercel Functions reject request bodies over 4.5 MB,
+ * so encoded images are kept under ~2.8 MB (≈3.8 MB as base64). The server enforces 3 MB.
+ */
+const MAX_UPLOAD_IMAGE_BYTES = Math.floor(2.8 * 1024 * 1024);
+const PASSTHROUGH_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
+const MAX_IMAGE_DIMENSION = 2000;
+
+function blobToDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {
@@ -46,15 +56,74 @@ export async function readFileAsDataUrl(file: File): Promise<string> {
       else reject(new Error('Could not read selected file.'));
     };
     reader.onerror = () => reject(new Error('Failed to read file.'));
-    reader.readAsDataURL(file);
+    reader.readAsDataURL(blob);
   });
 }
 
-export async function uploadImageFile(file: File): Promise<string> {
-  if (file.size > 5 * 1024 * 1024) {
-    throw new Error('Image must be 5MB or smaller.');
+async function decodeImage(file: Blob): Promise<{ source: CanvasImageSource; width: number; height: number; close: () => void }> {
+  if (typeof createImageBitmap === 'function') {
+    try {
+      const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+      return { source: bmp, width: bmp.width, height: bmp.height, close: () => bmp.close() };
+    } catch {
+      // fall back to <img> decoding below
+    }
   }
-  const dataUrl = await readFileAsDataUrl(file);
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = url;
+    await img.decode();
+    return { source: img, width: img.naturalWidth, height: img.naturalHeight, close: () => URL.revokeObjectURL(url) };
+  } catch {
+    URL.revokeObjectURL(url);
+    throw new Error('This image format is not supported. Please choose a PNG, JPG, or WebP photo.');
+  }
+}
+
+function canvasToBlob(canvas: HTMLCanvasElement, quality: number): Promise<Blob | null> {
+  return new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
+}
+
+/**
+ * Downscales and re-encodes large photos (including phone camera images) so the upload fits
+ * within the serverless request-size limit. Small PNG/JPG/WebP files are sent unchanged.
+ */
+export async function compressImageForUpload(file: File): Promise<Blob> {
+  if (file.size > MAX_SOURCE_IMAGE_BYTES) {
+    throw new Error('Image must be 20MB or smaller.');
+  }
+  if (PASSTHROUGH_TYPES.has(file.type) && file.size <= MAX_UPLOAD_IMAGE_BYTES) {
+    return file;
+  }
+
+  const decoded = await decodeImage(file);
+  try {
+    for (const maxDim of [MAX_IMAGE_DIMENSION, 1600, 1200]) {
+      const scale = Math.min(1, maxDim / Math.max(decoded.width, decoded.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(decoded.width * scale));
+      canvas.height = Math.max(1, Math.round(decoded.height * scale));
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Your browser could not process this image.');
+      ctx.fillStyle = '#ffffff'; // JPEG has no alpha channel
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(decoded.source, 0, 0, canvas.width, canvas.height);
+      for (const quality of [0.85, 0.75, 0.65]) {
+        const blob = await canvasToBlob(canvas, quality);
+        if (blob && blob.size <= MAX_UPLOAD_IMAGE_BYTES) return blob;
+      }
+    }
+  } finally {
+    decoded.close();
+  }
+  throw new Error('This image is too large to upload. Please choose a smaller photo.');
+}
+
+export async function uploadImageFile(file: File): Promise<string> {
+  const prepared = await compressImageForUpload(file);
+  const dataUrl = await blobToDataUrl(prepared);
   const res = await apiFetch<{ url: string }>('/api/uploads', {
     method: 'POST',
     body: JSON.stringify({ dataUrl, fileName: file.name }),

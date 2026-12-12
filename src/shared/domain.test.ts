@@ -13,6 +13,8 @@ import {
   isOver72HoursUnclaimed,
   generateTicketId,
   generateClaimCode,
+  generateListingReportCode,
+  generateChatFlagCode,
 } from './masking.ts';
 import {
   filterItems,
@@ -96,6 +98,12 @@ test('formats ticket IDs, claim codes, and archive countdowns', () => {
   assert.equal(generateTicketId('found', 142), 'PLM-FND-0142');
   assert.equal(generateTicketId('lost', 89), 'PLM-LST-0089');
   assert.equal(generateClaimCode(71, 2026), 'CLM-2026-071');
+  // Codes default to the current year instead of a hardcoded one.
+  const year = new Date().getFullYear();
+  assert.equal(generateClaimCode(5), `CLM-${year}-005`);
+  assert.equal(generateListingReportCode(88), `RPT-${year}-088`);
+  assert.equal(generateListingReportCode(7, 2027), 'RPT-2027-007');
+  assert.equal(generateChatFlagCode(19), 'CHAT-FLG-019');
 
   const now = Date.parse('2026-12-07T00:00:00.000Z');
   const inTenDays = new Date(now + 10 * 86400 * 1000).toISOString();

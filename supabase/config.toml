@@ -1,0 +1,19 @@
+# Supabase CLI configuration (https://supabase.com/docs/guides/local-development/cli/config).
+# Only the settings PLMahanap relies on are listed; the CLI uses defaults for everything else.
+project_id = "plmahanap"
+
+[db]
+# Match your hosted project's Postgres major version (Dashboard → Settings → Infrastructure).
+major_version = 17
+
+[db.seed]
+# PLMahanap does not ship SQL seed data; demo accounts are only created by the local dev server.
+enabled = false
+
+[auth]
+# Authentication is handled by the Express API (custom sessions + SMTP OTP). Supabase Auth users are
+# only mirrored server-side via the service-role key, so public sign-ups through Supabase are disabled.
+enable_signup = false
+
+[storage]
+file_size_limit = "5MiB"

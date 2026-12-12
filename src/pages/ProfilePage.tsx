@@ -4,7 +4,7 @@ import { apiFetch, uploadImageFile } from '../api/client.ts';
 import { PortalNavbar } from '../components/PortalNavbar.tsx';
 import { useAuth, type ClientUser } from '../context/AuthContext.tsx';
 import { useRouter } from '../context/RouterContext.tsx';
-import { PLM_COLLEGES, getCollegeByCode } from '../shared/domain.ts';
+import { DEFAULT_AVATAR_URL, PLM_COLLEGES, getCollegeByCode } from '../shared/domain.ts';
 
 export function ProfilePage() {
   const { user, setUserDirect, logout } = useAuth();
@@ -19,7 +19,7 @@ export function ProfilePage() {
   );
   const [notifClaimUpdates, setNotifClaimUpdates] = useState(user?.notifClaimUpdates ?? true);
   const [notifSmartAlerts, setNotifSmartAlerts] = useState(user?.notifSmartAlerts ?? true);
-  const [avatarUrl, setAvatarUrl] = useState(user?.avatarUrl || '/assets/images/avatar-maki.jpg');
+  const [avatarUrl, setAvatarUrl] = useState(user?.avatarUrl || DEFAULT_AVATAR_URL);
 
   const [saving, setSaving] = useState(false);
   const [savedLabel, setSavedLabel] = useState(false);
@@ -38,7 +38,7 @@ export function ProfilePage() {
     setPreferredContact(user.preferredContact);
     setNotifClaimUpdates(user.notifClaimUpdates);
     setNotifSmartAlerts(user.notifSmartAlerts);
-    setAvatarUrl(user.avatarUrl || '/assets/images/avatar-maki.jpg');
+    setAvatarUrl(user.avatarUrl || DEFAULT_AVATAR_URL);
   }, [user]);
 
   useEffect(() => {
@@ -148,7 +148,7 @@ export function ProfilePage() {
           {/* Identity Card */}
           <section className="bg-surface rounded-xl border border-outline-variant p-6 flex flex-col sm:flex-row items-center gap-6">
             <img
-              src={avatarUrl || '/assets/images/avatar-maki.jpg'}
+              src={avatarUrl || DEFAULT_AVATAR_URL}
               alt={displayedNick}
               className="w-24 h-24 rounded-full object-cover ring-4 ring-primary-container shrink-0"
             />

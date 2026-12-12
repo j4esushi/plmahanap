@@ -116,7 +116,7 @@ export function ReportFoundMatchModal({ open, item, onClose, onSubmitted }: Repo
                     {photoFile ? photoFile.name : 'Attach a photo of the item you found'}
                   </p>
                   <p className="font-body text-body-sm text-on-surface-muted">
-                    PNG or JPG up to 5MB · Helps the owner confirm it&apos;s theirs
+                    PNG, JPG or WebP up to 20MB (auto-compressed) · Helps the owner confirm it&apos;s theirs
                   </p>
                 </div>
               </div>

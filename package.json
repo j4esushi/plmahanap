@@ -1,26 +1,26 @@
 {
-  "name": "react-example",
+  "name": "plmahanap",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
+  "description": "PLMahanap \u2014 campus Lost & Found for the Pamantasan ng Lungsod ng Maynila (PLM) community.",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
-    "start": "node server.ts",
     "build": "vite build",
+    "start": "NODE_ENV=production tsx server.ts",
     "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint",
+    "test": "DOTENV_CONFIG_PATH=/dev/null tsx --test --test-concurrency=1 src/shared/domain.test.ts server/production.test.ts server/security.test.ts server/sequence.test.ts",
+    "check": "npm run typecheck && npm run lint && npm run test && npm run build",
     "db:migrate": "tsx scripts/apply-migrations.ts",
-    "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+    "clean": "rm -rf dist"
   },
   "engines": {
     "node": "22.x"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
-    "@tailwindcss/vite": "^4.3.3",
-    "@types/nodemailer": "^8.0.2",
-    "@types/pg": "^8.23.1",
-    "@vitejs/plugin-react": "^6.1.1",
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
     "lucide-react": "^0.546.0",
@@ -29,16 +29,20 @@
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
     "sharp": "^0.35.6",
-    "vite": "^8.3.0"
+    "tsx": "^4.21.0"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "^4.3.3",
+    "@types/express": "^4.17.21",
     "@types/node": "^22.14.0",
+    "@types/nodemailer": "^8.0.2",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
-    "esbuild": "^0.25.0",
+    "@vitejs/plugin-react": "^6.1.1",
+    "oxlint": "^1.0.0",
     "tailwindcss": "^4.3.3",
-    "tsx": "^4.21.0",
     "typescript": "^7.0.2",
-    "@types/express": "^4.17.21"
+    "vite": "^8.3.0"
   }
 }

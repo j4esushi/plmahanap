@@ -23,6 +23,11 @@ export const PLM_COLLEGES: readonly PlmCollege[] = [
 
 export const VALID_COLLEGE_CODES = new Set(PLM_COLLEGES.map((c) => c.code));
 
+/** Neutral avatar assigned to new accounts until they upload their own photo. */
+export const DEFAULT_AVATAR_URL = '/assets/images/default-avatar.svg';
+/** Neutral image shown when a report has no photo (never a real item photo, to avoid misleading owners). */
+export const ITEM_PLACEHOLDER_IMAGE_URL = '/assets/images/item-placeholder.svg';
+
 export const CAMPUS_MAP_ASSET_PATH = '/assets/aistudio/plm_campus_map_68568718.jpeg';
 
 export interface PlmBuilding {

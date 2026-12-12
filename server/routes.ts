@@ -7,13 +7,15 @@ import {
   ITEM_SELECT_SQL,
   checkRateLimit,
   enqueueMediaDeletionJob,
-  isMediaStillReferenced,
+  getNextCodeSequence,
   isUniqueConstraintError,
+  isUniqueViolationOn,
   processMediaDeletionJob,
   recordAuditLog,
   recordCustodyLog,
   runLifecycleMaintenance,
   sanitizeItemForViewer,
+  withSavepoint,
   withTransaction,
   type JoinedItemRow,
   type ViewerContext,
@@ -65,6 +67,7 @@ import {
   type AuthedRequest,
 } from './auth.ts';
 import {
+  DEFAULT_AVATAR_URL,
   DESK_LOCATIONS,
   ITEM_CATEGORIES,
   PLM_BUILDINGS,
@@ -72,8 +75,14 @@ import {
   getBuildingByCodeOrName,
 } from '../src/shared/domain.ts';
 import {
+  CHAT_FLAG_CODE_PREFIX,
+  claimCodePrefix,
+  generateChatFlagCode,
   generateClaimCode,
+  generateListingReportCode,
   generateTicketId,
+  listingReportCodePrefix,
+  ticketIdPrefix,
   isValidPlmEmail,
   maskPrintedIdName,
   normalizePlmEmail,
@@ -85,6 +94,16 @@ import {
   resolveClaimParticipants,
   validateHandoverPinAttempt,
 } from '../src/shared/handover.ts';
+
+// Uploads arrive as base64 JSON; Vercel Functions cap request bodies at 4.5 MB.
+const MAX_UPLOAD_IMAGE_BYTES = 3 * 1024 * 1024;
+
+/** Rejects event timestamps more than 5 minutes ahead of server time (allows for clock skew). */
+function isFutureEventAt(eventAt: unknown): boolean {
+  if (typeof eventAt !== 'string') return false;
+  const ms = Date.parse(eventAt);
+  return !Number.isNaN(ms) && ms > Date.now() + 5 * 60 * 1000;
+}
 
 function getClientIp(req: express.Request): string {
   return req.ip || req.socket?.remoteAddress || 'unknown';
@@ -134,10 +153,6 @@ const asyncHandler =
     Promise.resolve(fn(req, res, next)).catch(next);
   };
 
-async function getNextSequence(table: 'items' | 'claims' | 'moderation_flags'): Promise<number> {
-  const row = await db.prepare(`SELECT COUNT(*) AS cnt FROM ${table}`).get<{ cnt: number | string }>();
-  return Number(row?.cnt ?? 0) + 1;
-}
 
 async function createNotification(
   userId: string,
@@ -330,9 +345,9 @@ export function createApiRouter(): express.Router {
         await db
           .prepare(
             `INSERT INTO profiles (id, full_name, nickname, email, college, avatar_url, password_hash, role, is_verified, is_suspended, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, '/assets/images/avatar-maki.jpg', ?, 'student', false, false, ?, ?)`
+             VALUES (?, ?, ?, ?, ?, ?, ?, 'student', false, false, ?, ?)`
           )
-          .run(profileId, cleanFullName, cleanNickname, cleanEmail, cleanCollege, pwHash, nowIso, nowIso);
+          .run(profileId, cleanFullName, cleanNickname, cleanEmail, cleanCollege, DEFAULT_AVATAR_URL, pwHash, nowIso, nowIso);
       }
 
       const otp = await issueOtp(cleanEmail, 'verify_email');
@@ -389,7 +404,7 @@ export function createApiRouter(): express.Router {
         res.status(400).json({ error: 'Invalid or expired 6-digit verification code.' });
         return;
       }
-      if (Boolean(userRow.is_suspended)) {
+      if (userRow.is_suspended) {
         res.status(403).json({ error: 'This account is suspended.' });
         return;
       }
@@ -537,11 +552,11 @@ export function createApiRouter(): express.Router {
         res.status(401).json({ error: 'Incorrect @plm.edu.ph email or password.' });
         return;
       }
-      if (Boolean(row.is_suspended)) {
+      if (row.is_suspended) {
         res.status(403).json({ error: 'Your account has been suspended by platform moderators.' });
         return;
       }
-      if (!Boolean(row.is_verified)) {
+      if (!row.is_verified) {
         const otp = await issueOtp(cleanEmail, 'verify_email');
         res.status(403).json({
           error: 'Your @plm.edu.ph email is not verified yet.',
@@ -846,8 +861,8 @@ export function createApiRouter(): express.Router {
 
       const declaredMime = match[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : (match[1].toLowerCase() as 'image/png' | 'image/jpeg' | 'image/webp');
       const buf = Buffer.from(match[2], 'base64');
-      if (buf.length === 0 || buf.length > 5 * 1024 * 1024) {
-        res.status(400).json({ error: 'Image file must be under 5MB.' });
+      if (buf.length === 0 || buf.length > MAX_UPLOAD_IMAGE_BYTES) {
+        res.status(413).json({ error: 'Image file must be 3MB or smaller after compression.' });
         return;
       }
 
@@ -1219,6 +1234,10 @@ export function createApiRouter(): express.Router {
         photoUrl,
         isPrivacyBlurred,
       } = req.body ?? {};
+      if (isFutureEventAt(eventAt)) {
+        res.status(400).json({ error: 'The date and time of the event cannot be in the future.' });
+        return;
+      }
 
       if (type !== 'lost' && type !== 'found') {
         res.status(400).json({ error: 'Report type must be lost or found.' });
@@ -1304,7 +1323,7 @@ export function createApiRouter(): express.Router {
         ? `/api/media/preview/${path.basename(prevStoragePath)}`
         : null;
 
-      const baseSeq = (await getNextSequence('items')) + 142;
+      const baseSeq = await getNextCodeSequence('items', ticketIdPrefix(type), 142);
       const nowIso = new Date().toISOString();
       const autoArchivesAt = new Date(Date.now() + 45 * 86400000).toISOString();
       const status = type === 'found' ? 'unclaimed' : 'missing';
@@ -1327,7 +1346,7 @@ export function createApiRouter(): express.Router {
         for (let attempt = 0; attempt < 25; attempt += 1) {
           ticketId = generateTicketId(type, baseSeq + attempt);
           try {
-            await insertStmt.run(
+            await withSavepoint(() => insertStmt.run(
               newItemId,
               ticketId,
               user.id,
@@ -1361,11 +1380,11 @@ export function createApiRouter(): express.Router {
               autoArchivesAt,
               nowIso,
               nowIso
-            );
+            ));
             created = true;
             break;
           } catch (err) {
-            if (!isUniqueConstraintError(err) || attempt === 24) throw err;
+            if (!isUniqueViolationOn(err, 'ticket_id') || attempt === 24) throw err;
           }
         }
         if (!created) throw new Error('Failed to generate unique ticket ID.');
@@ -1477,6 +1496,10 @@ export function createApiRouter(): express.Router {
         photoUrl,
         isPrivacyBlurred,
       } = req.body ?? {};
+      if (isFutureEventAt(eventAt)) {
+        res.status(400).json({ error: 'The date and time of the event cannot be in the future.' });
+        return;
+      }
       const nowIso = new Date().toISOString();
 
       if (action === 'surrender_to_desk') {
@@ -1962,9 +1985,9 @@ export function createApiRouter(): express.Router {
         typeof req.body?.notes === 'string' && req.body.notes.trim()
           ? req.body.notes.trim().slice(0, 600)
           : `Flagged ${item.ticket_id} for moderator review.`;
-      const baseCodeSeq = (await getNextSequence('moderation_flags')) + 88;
+      const baseCodeSeq = await getNextCodeSequence('moderation_flags', listingReportCodePrefix(), 88);
       const nowIso = new Date().toISOString();
-      let code = `RPT-2026-${String(baseCodeSeq).padStart(3, '0')}`;
+      let code = generateListingReportCode(baseCodeSeq);
       const flagId = crypto.randomUUID();
 
       const insertReportStmt = db.prepare(
@@ -1973,9 +1996,9 @@ export function createApiRouter(): express.Router {
       );
 
       for (let attempt = 0; attempt < 25; attempt += 1) {
-        code = `RPT-2026-${String(baseCodeSeq + attempt).padStart(3, '0')}`;
+        code = generateListingReportCode(baseCodeSeq + attempt);
         try {
-          await insertReportStmt.run(flagId, code, item.id, user.id, reason, notes, nowIso, nowIso);
+          await withSavepoint(() => insertReportStmt.run(flagId, code, item.id, user.id, reason, notes, nowIso, nowIso));
           break;
         } catch (err) {
           if (isUniqueConstraintError(err)) {
@@ -1984,7 +2007,7 @@ export function createApiRouter(): express.Router {
               res.status(409).json({ error: 'You already have an open moderation report for this listing.' });
               return;
             }
-            if (attempt < 24) continue;
+            if (isUniqueViolationOn(err, 'report_code') && attempt < 24) continue;
           }
           throw err;
         }
@@ -2193,80 +2216,88 @@ export function createApiRouter(): express.Router {
       }
       const proofStoragePath = deriveStoragePathFromUrl(cleanProofUrl, 'originals');
 
-      const baseClaimSeq = (await getNextSequence('claims')) + 90;
+      const baseClaimSeq = await getNextCodeSequence('claims', claimCodePrefix(), 90);
       const nowIso = new Date().toISOString();
       const claimId = crypto.randomUUID();
       const threadId = crypto.randomUUID();
       let claimCode = generateClaimCode(baseClaimSeq);
 
-      await withTransaction(async () => {
-        const insertClaimStmt = db.prepare(
-          `INSERT INTO claims (
-            id, claim_code, item_id, claimant_user_id, kind, status, security_answer,
-            checklist_marks_own, checklist_verified_email, checklist_truthful,
-            proof_photo_url, proof_storage_path, custody, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, 'ownership_claim', 'pending', ?, true, true, true, ?, ?, 'with_finder', ?, ?)`
-        );
-
-        let inserted = false;
-        for (let attempt = 0; attempt < 25; attempt += 1) {
-          claimCode = generateClaimCode(baseClaimSeq + attempt);
-          try {
-            await insertClaimStmt.run(
-              claimId,
-              claimCode,
-              itemId,
-              user.id,
-              securityAnswer.trim(),
-              cleanProofUrl,
-              proofStoragePath,
-              nowIso,
-              nowIso
-            );
-            inserted = true;
-            break;
-          } catch (err) {
-            if (!isUniqueConstraintError(err) || attempt === 24) throw err;
-          }
-        }
-        if (!inserted) throw new Error('Failed to create unique claim code.');
-
-        if (proofFileKey) {
-          await markMediaUploadAttached({ fileKey: proofFileKey, entityType: 'claim', entityId: claimId });
-        }
-
-        await db
-          .prepare(`UPDATE items SET status = 'verification_pending', updated_at = ? WHERE id = ? AND status = 'unclaimed'`)
-          .run(nowIso, itemId);
-
-        await db
-          .prepare(
-            `INSERT INTO conversations (id, item_id, claim_id, owner_user_id, finder_user_id, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?)`
-          )
-          .run(threadId, itemId, claimId, user.id, String(item.user_id), nowIso, nowIso);
-
-        await db
-          .prepare(
-            `INSERT INTO messages (id, conversation_id, sender_user_id, body, is_read, created_at)
-             VALUES (?, ?, ?, ?, false, ?)`
-          )
-          .run(
-            crypto.randomUUID(),
-            threadId,
-            user.id,
-            `Verification answer submitted: "${securityAnswer.trim()}"`,
-            nowIso
+      try {
+        await withTransaction(async () => {
+          const insertClaimStmt = db.prepare(
+            `INSERT INTO claims (
+              id, claim_code, item_id, claimant_user_id, kind, status, security_answer,
+              checklist_marks_own, checklist_verified_email, checklist_truthful,
+              proof_photo_url, proof_storage_path, custody, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, 'ownership_claim', 'pending', ?, true, true, true, ?, ?, 'with_finder', ?, ?)`
           );
 
-        await recordAuditLog({
-          actorUserId: user.id,
-          action: 'ownership_claim_submitted',
-          entityType: 'claim',
-          entityId: claimId,
-          metadata: { itemId, claimCode },
+          let inserted = false;
+          for (let attempt = 0; attempt < 25; attempt += 1) {
+            claimCode = generateClaimCode(baseClaimSeq + attempt);
+            try {
+              await withSavepoint(() => insertClaimStmt.run(
+                claimId,
+                claimCode,
+                itemId,
+                user.id,
+                securityAnswer.trim(),
+                cleanProofUrl,
+                proofStoragePath,
+                nowIso,
+                nowIso
+              ));
+              inserted = true;
+              break;
+            } catch (err) {
+              if (!isUniqueViolationOn(err, 'claim_code') || attempt === 24) throw err;
+            }
+          }
+          if (!inserted) throw new Error('Failed to create unique claim code.');
+
+          if (proofFileKey) {
+            await markMediaUploadAttached({ fileKey: proofFileKey, entityType: 'claim', entityId: claimId });
+          }
+
+          await db
+            .prepare(`UPDATE items SET status = 'verification_pending', updated_at = ? WHERE id = ? AND status = 'unclaimed'`)
+            .run(nowIso, itemId);
+
+          await db
+            .prepare(
+              `INSERT INTO conversations (id, item_id, claim_id, owner_user_id, finder_user_id, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?)`
+            )
+            .run(threadId, itemId, claimId, user.id, String(item.user_id), nowIso, nowIso);
+
+          await db
+            .prepare(
+              `INSERT INTO messages (id, conversation_id, sender_user_id, body, is_read, created_at)
+               VALUES (?, ?, ?, ?, false, ?)`
+            )
+            .run(
+              crypto.randomUUID(),
+              threadId,
+              user.id,
+              `Verification answer submitted: "${securityAnswer.trim()}"`,
+              nowIso
+            );
+
+          await recordAuditLog({
+            actorUserId: user.id,
+            action: 'ownership_claim_submitted',
+            entityType: 'claim',
+            entityId: claimId,
+            metadata: { itemId, claimCode },
+          });
         });
-      });
+      } catch (err) {
+        if (isUniqueConstraintError(err) && !isUniqueViolationOn(err, 'claim_code')) {
+          res.status(409).json({ error: 'You have already submitted an ownership claim for this item.' });
+          return;
+        }
+        throw err;
+      }
 
       await createNotification(
         String(item.user_id),
@@ -2356,7 +2387,7 @@ export function createApiRouter(): express.Router {
           ? note.trim().slice(0, 1000)
           : 'I found a matching item on campus.';
 
-      const baseMatchSeq = (await getNextSequence('claims')) + 90;
+      const baseMatchSeq = await getNextCodeSequence('claims', claimCodePrefix(), 90);
       const nowIso = new Date().toISOString();
       const claimId = crypto.randomUUID();
       const threadId = crypto.randomUUID();
@@ -2375,7 +2406,7 @@ export function createApiRouter(): express.Router {
         for (let attempt = 0; attempt < 25; attempt += 1) {
           claimCode = generateClaimCode(baseMatchSeq + attempt);
           try {
-            await insertMatchStmt.run(
+            await withSavepoint(() => insertMatchStmt.run(
               claimId,
               claimCode,
               itemId,
@@ -2387,11 +2418,11 @@ export function createApiRouter(): express.Router {
               cleanDesk,
               nowIso,
               nowIso
-            );
+            ));
             inserted = true;
             break;
           } catch (err) {
-            if (!isUniqueConstraintError(err) || attempt === 24) throw err;
+            if (!isUniqueViolationOn(err, 'claim_code') || attempt === 24) throw err;
           }
         }
         if (!inserted) throw new Error('Failed to create unique found-match claim code.');
@@ -2879,7 +2910,11 @@ export function createApiRouter(): express.Router {
             ou.nickname AS owner_nickname,
             ou.college AS owner_college,
             fu.nickname AS finder_nickname,
-            fu.college AS finder_college
+            fu.college AS finder_college,
+            (SELECT lm.body FROM messages lm WHERE lm.conversation_id = t.id ORDER BY lm.created_at DESC LIMIT 1) AS last_msg_body,
+            (SELECT lm.created_at FROM messages lm WHERE lm.conversation_id = t.id ORDER BY lm.created_at DESC LIMIT 1) AS last_msg_at,
+            (SELECT COUNT(*) FROM messages um
+              WHERE um.conversation_id = t.id AND um.sender_user_id != ? AND um.is_read = false) AS unread_cnt
            FROM conversations t
            JOIN items i ON i.id = t.item_id
            LEFT JOIN claims c ON c.id = t.claim_id
@@ -2888,83 +2923,74 @@ export function createApiRouter(): express.Router {
            WHERE t.owner_user_id = ? OR t.finder_user_id = ?
            ORDER BY t.updated_at DESC`
         )
-        .all<Record<string, unknown>>(user.id, user.id);
+        .all<Record<string, unknown>>(user.id, user.id, user.id);
 
-      const threads = await Promise.all(
-        rows.map(async (r) => {
-          const convId = String(r.id);
-          const itemId = String(r.item_id);
-          const itemStatus = String(r.item_status);
-          const itemPosterId = String(r.item_poster_id);
-          const isUserOwner = String(r.owner_user_id) === user.id;
-          const peerNickname = isUserOwner ? String(r.finder_nickname) : String(r.owner_nickname);
-          const peerCollege = isUserOwner ? String(r.finder_college) : String(r.owner_college);
-          const peerRoleLabel = isUserOwner ? 'Finder' : 'Owner';
-          const bld = getBuildingByCodeOrName(String(r.item_building));
+      const threads = rows.map((r) => {
+        const convId = String(r.id);
+        const itemId = String(r.item_id);
+        const itemStatus = String(r.item_status);
+        const itemPosterId = String(r.item_poster_id);
+        const isUserOwner = String(r.owner_user_id) === user.id;
+        const peerNickname = isUserOwner ? String(r.finder_nickname) : String(r.owner_nickname);
+        const peerCollege = isUserOwner ? String(r.finder_college) : String(r.owner_college);
+        const peerRoleLabel = isUserOwner ? 'Finder' : 'Owner';
+        const bld = getBuildingByCodeOrName(String(r.item_building));
 
-          const lastMsg = await db
-            .prepare('SELECT body, created_at FROM messages WHERE conversation_id = ? ORDER BY created_at DESC LIMIT 1')
-            .get<{ body: string; created_at: string | Date }>(convId);
 
-          const unreadRow = await db
-            .prepare('SELECT COUNT(*) AS cnt FROM messages WHERE conversation_id = ? AND sender_user_id != ? AND is_read = false')
-            .get<{ cnt: number | string }>(convId, user.id);
+        const claimId = r.claim_id ? String(r.claim_id) : null;
+        const decryptedPin =
+          isUserOwner && claimId
+            ? decryptHandoverPin(
+                claimId,
+                user.id,
+                r.handover_pin_encrypted ? String(r.handover_pin_encrypted) : null
+              )
+            : null;
 
-          const claimId = r.claim_id ? String(r.claim_id) : null;
-          const decryptedPin =
-            isUserOwner && claimId
-              ? decryptHandoverPin(
-                  claimId,
-                  user.id,
-                  r.handover_pin_encrypted ? String(r.handover_pin_encrypted) : null
-                )
-              : null;
+        const itemPhoto = resolveSanitizedMediaVariantUrl({
+          itemId,
+          itemUserId: itemPosterId,
+          itemStatus,
+          photoUrl: r.item_photo_url ? String(r.item_photo_url) : null,
+          isPrivacyBlurred: Boolean(r.item_is_blurred),
+          viewer,
+        });
+        const canSeeArchivedProof =
+          itemStatus !== 'archived' || itemPosterId === user.id || user.role === 'moderator';
 
-          const itemPhoto = resolveSanitizedMediaVariantUrl({
-            itemId,
-            itemUserId: itemPosterId,
-            itemStatus,
-            photoUrl: r.item_photo_url ? String(r.item_photo_url) : null,
-            isPrivacyBlurred: Boolean(r.item_is_blurred),
-            viewer,
-          });
-          const canSeeArchivedProof =
-            itemStatus !== 'archived' || itemPosterId === user.id || user.role === 'moderator';
-
-          return {
-            id: convId,
-            itemId,
-            ticketId: String(r.ticket_id),
-            itemTitle: String(r.item_title),
-            itemType: String(r.item_type),
-            itemLocation: `${bld.selectLabel}${r.item_floor ? ', ' + String(r.item_floor) : ''} · ${String(r.item_landmark)}`,
-            itemPhotoUrl: itemPhoto,
-            itemStatus,
-            isOwner: isUserOwner,
-            isFinder: !isUserOwner,
-            canApproveClaim: itemPosterId === user.id,
-            claimId,
-            claimCode: r.claim_code ? String(r.claim_code) : null,
-            claimKind: r.claim_kind ? String(r.claim_kind) : 'ownership_claim',
-            claimStatus: r.claim_status ? String(r.claim_status) : 'pending',
-            securityAnswer: r.security_answer ? String(r.security_answer) : null,
-            proofPhotoUrl: r.proof_photo_url && canSeeArchivedProof ? String(r.proof_photo_url) : null,
-            claimCustody: r.claim_custody ? String(r.claim_custody) : null,
-            handoverPin: getVisibleHandoverPin({
-              claimStatus: String(r.claim_status || ''),
-              decryptedPin,
-              viewerIsOwner: isUserOwner,
-            }),
-            peerNickname,
-            peerCollege,
-            peerRoleLabel,
-            isFlagged: Boolean(r.is_flagged),
-            lastMessage: lastMsg?.body ?? '',
-            lastMessageAt: lastMsg ? toIso(lastMsg.created_at) : toIso(r.updated_at),
-            unreadCount: Number(unreadRow?.cnt ?? 0),
-          };
-        })
-      );
+        return {
+          id: convId,
+          itemId,
+          ticketId: String(r.ticket_id),
+          itemTitle: String(r.item_title),
+          itemType: String(r.item_type),
+          itemLocation: `${bld.selectLabel}${r.item_floor ? ', ' + String(r.item_floor) : ''} · ${String(r.item_landmark)}`,
+          itemPhotoUrl: itemPhoto,
+          itemStatus,
+          isOwner: isUserOwner,
+          isFinder: !isUserOwner,
+          canApproveClaim: itemPosterId === user.id,
+          claimId,
+          claimCode: r.claim_code ? String(r.claim_code) : null,
+          claimKind: r.claim_kind ? String(r.claim_kind) : 'ownership_claim',
+          claimStatus: r.claim_status ? String(r.claim_status) : 'pending',
+          securityAnswer: r.security_answer ? String(r.security_answer) : null,
+          proofPhotoUrl: r.proof_photo_url && canSeeArchivedProof ? String(r.proof_photo_url) : null,
+          claimCustody: r.claim_custody ? String(r.claim_custody) : null,
+          handoverPin: getVisibleHandoverPin({
+            claimStatus: String(r.claim_status || ''),
+            decryptedPin,
+            viewerIsOwner: isUserOwner,
+          }),
+          peerNickname,
+          peerCollege,
+          peerRoleLabel,
+          isFlagged: Boolean(r.is_flagged),
+          lastMessage: r.last_msg_body != null ? String(r.last_msg_body) : '',
+          lastMessageAt: r.last_msg_at != null ? toIso(r.last_msg_at) : toIso(r.updated_at),
+          unreadCount: Number(r.unread_cnt ?? 0),
+        };
+      });
 
       res.json({ threads });
     })
@@ -3157,8 +3183,8 @@ export function createApiRouter(): express.Router {
           : `Flagged by @${user.nickname} • ${user.college} for moderator review.`;
 
       const nowIso = new Date().toISOString();
-      const baseChatSeq = (await getNextSequence('moderation_flags')) + 19;
-      let code = `CHAT-FLG-${String(baseChatSeq).padStart(3, '0')}`;
+      const baseChatSeq = await getNextCodeSequence('moderation_flags', CHAT_FLAG_CODE_PREFIX, 19);
+      let code = generateChatFlagCode(baseChatSeq);
       const flagId = crypto.randomUUID();
       const insertChatFlagStmt = db.prepare(
         `INSERT INTO moderation_flags (id, report_code, target_type, item_id, conversation_id, reported_by_user_id, reason, notes, status, created_at, updated_at)
@@ -3173,12 +3199,12 @@ export function createApiRouter(): express.Router {
           .run(reason, user.id, nowIso, threadId);
 
         for (let attempt = 0; attempt < 25; attempt += 1) {
-          code = `CHAT-FLG-${String(baseChatSeq + attempt).padStart(3, '0')}`;
+          code = generateChatFlagCode(baseChatSeq + attempt);
           try {
-            await insertChatFlagStmt.run(flagId, code, null, threadId, user.id, reason, notes, nowIso, nowIso);
+            await withSavepoint(() => insertChatFlagStmt.run(flagId, code, null, threadId, user.id, reason, notes, nowIso, nowIso));
             break;
           } catch (err) {
-            if (!isUniqueConstraintError(err) || attempt === 24) throw err;
+            if (!isUniqueViolationOn(err, 'report_code') || attempt === 24) throw err;
           }
         }
       });
@@ -3515,7 +3541,7 @@ export function createApiRouter(): express.Router {
         res.status(400).json({ error: 'Moderator accounts cannot be suspended.' });
         return;
       }
-      const nextSuspended = !Boolean(target.is_suspended);
+      const nextSuspended = !target.is_suspended;
       await withTransaction(async () => {
         await db
           .prepare('UPDATE profiles SET is_suspended = ?, updated_at = ? WHERE id = ?')

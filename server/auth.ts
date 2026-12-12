@@ -334,7 +334,7 @@ export async function attachUser(req: AuthedRequest, _res: Response, next: NextF
         const profileRow = await db
           .prepare(`SELECT ${PROFILE_SAFE_COLUMNS} FROM profiles WHERE auth_user_id = ?`)
           .get<Record<string, unknown>>(data.user.id);
-        if (profileRow && !Boolean(profileRow.is_suspended)) {
+        if (profileRow && !profileRow.is_suspended) {
           req.user = mapUserRow(profileRow);
           req.sessionHash = null;
           next();

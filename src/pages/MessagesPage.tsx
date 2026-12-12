@@ -4,7 +4,7 @@ import { apiFetch, formatRelativeTime } from '../api/client.ts';
 import { PortalNavbar } from '../components/PortalNavbar.tsx';
 import { useAuth } from '../context/AuthContext.tsx';
 import { useRouter } from '../context/RouterContext.tsx';
-import { SAFE_MEETUP_CHIPS } from '../shared/domain.ts';
+import { ITEM_PLACEHOLDER_IMAGE_URL, SAFE_MEETUP_CHIPS } from '../shared/domain.ts';
 import { getInitials } from '../shared/masking.ts';
 
 interface ThreadDTO {
@@ -314,7 +314,7 @@ export function MessagesPage() {
                         }`}
                       >
                         <img
-                          src={t.itemPhotoUrl || '/assets/images/hydro-flask.jpg'}
+                          src={t.itemPhotoUrl || ITEM_PLACEHOLDER_IMAGE_URL}
                           alt={t.itemTitle}
                           className="w-11 h-11 rounded-md object-cover shrink-0 bg-surface-muted"
                         />
@@ -532,7 +532,7 @@ export function MessagesPage() {
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div className="flex items-center gap-3">
                           <img
-                            src={activeThread.proofPhotoUrl || activeThread.itemPhotoUrl || '/assets/images/usbc-charger.jpg'}
+                            src={activeThread.proofPhotoUrl || activeThread.itemPhotoUrl || ITEM_PLACEHOLDER_IMAGE_URL}
                             alt="Finder uploaded photo"
                             className="w-12 h-12 rounded-md object-cover border border-outline-variant shrink-0"
                           />
@@ -638,7 +638,13 @@ export function MessagesPage() {
                   )}
 
                   {/* Messages Thread */}
-                  <div className="flex-1 p-5 space-y-4 overflow-y-auto max-h-[380px]">
+                  <div
+                    className="flex-1 p-5 space-y-4 overflow-y-auto max-h-[380px] focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                    role="log"
+                    aria-label="Conversation messages"
+                    aria-live="polite"
+                    tabIndex={0}
+                  >
                     {loadingMsgs ? (
                       <div className="text-center font-body text-body-sm text-on-surface-muted py-6">
                         Loading messages...

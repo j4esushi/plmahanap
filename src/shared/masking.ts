@@ -42,12 +42,33 @@ export function isOver72HoursUnclaimed(
 }
 
 export function generateTicketId(type: 'lost' | 'found', sequenceNumber: number): string {
-  const prefix = type === 'found' ? 'PLM-FND' : 'PLM-LST';
-  return `${prefix}-${String(sequenceNumber).padStart(4, '0')}`;
+  return `${ticketIdPrefix(type)}${String(sequenceNumber).padStart(4, '0')}`;
 }
 
-export function generateClaimCode(sequenceNumber: number, year = 2026): string {
-  return `CLM-${year}-${String(sequenceNumber).padStart(3, '0')}`;
+export function ticketIdPrefix(type: 'lost' | 'found'): string {
+  return type === 'found' ? 'PLM-FND-' : 'PLM-LST-';
+}
+
+export function claimCodePrefix(year = new Date().getFullYear()): string {
+  return `CLM-${year}-`;
+}
+
+export function generateClaimCode(sequenceNumber: number, year = new Date().getFullYear()): string {
+  return `${claimCodePrefix(year)}${String(sequenceNumber).padStart(3, '0')}`;
+}
+
+export function listingReportCodePrefix(year = new Date().getFullYear()): string {
+  return `RPT-${year}-`;
+}
+
+export const CHAT_FLAG_CODE_PREFIX = 'CHAT-FLG-';
+
+export function generateListingReportCode(sequenceNumber: number, year = new Date().getFullYear()): string {
+  return `${listingReportCodePrefix(year)}${String(sequenceNumber).padStart(3, '0')}`;
+}
+
+export function generateChatFlagCode(sequenceNumber: number): string {
+  return `${CHAT_FLAG_CODE_PREFIX}${String(sequenceNumber).padStart(3, '0')}`;
 }
 
 export function sanitizePublicHandle(nickname: string, college: string): string {

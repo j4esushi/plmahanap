@@ -23,8 +23,8 @@ import type { PublicItemDTO } from '../shared/filters.ts';
 import { maskPrintedIdName } from '../shared/masking.ts';
 
 function toLocalDateTimeInput(iso?: string): string {
-  const d = iso ? new Date(iso) : new Date();
-  if (Number.isNaN(d.getTime())) return '2026-12-07T09:30';
+  const parsed = iso ? new Date(iso) : new Date();
+  const d = Number.isNaN(parsed.getTime()) ? new Date() : parsed;
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
@@ -408,6 +408,7 @@ export function ReportItemPage() {
                     id="date-input"
                     type="datetime-local"
                     value={eventAt}
+                    max={toLocalDateTimeInput()}
                     onChange={(e) => setEventAt(e.target.value)}
                     className="w-full px-3.5 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/20"
                   />
@@ -609,7 +610,7 @@ export function ReportItemPage() {
                         {uploadingPhoto ? 'Uploading item photo...' : 'Click to upload an item photo'}
                       </p>
                       <p className="font-body text-body-sm text-on-surface-muted">
-                        PNG or JPG up to 5MB · Permanently purged 7 days after Returned
+                        PNG, JPG or WebP up to 20MB (auto-compressed) · Permanently purged 7 days after Returned
                       </p>
                     </>
                   )}

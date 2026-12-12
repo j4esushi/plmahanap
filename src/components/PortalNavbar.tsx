@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Menu, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.tsx';
 import { useRouter } from '../context/RouterContext.tsx';
+import { DEFAULT_AVATAR_URL } from '../shared/domain.ts';
 
 export function PublicNavbar() {
   const { user, logout } = useAuth();
@@ -22,9 +23,9 @@ export function PublicNavbar() {
             e.preventDefault();
             navigate('/');
           }}
-          className="flex items-center shrink-0"
+          className="flex items-center min-w-0"
         >
-          <img src="/assets/images/plmahanap-logo.png" alt="PLMahanap" className="h-8 w-auto object-contain" />
+          <img src="/assets/images/plmahanap-logo.png" alt="PLMahanap" className="h-8 w-auto max-w-full object-contain" />
         </a>
 
         <nav aria-label="Primary" className="hidden lg:flex items-center gap-1">
@@ -179,9 +180,9 @@ export function PortalNavbar() {
             e.preventDefault();
             navigate('/');
           }}
-          className="flex items-center shrink-0"
+          className="flex items-center min-w-0"
         >
-          <img src="/assets/images/plmahanap-logo.png" alt="PLMahanap" className="h-8 w-auto object-contain" />
+          <img src="/assets/images/plmahanap-logo.png" alt="PLMahanap" className="h-8 w-auto max-w-full object-contain" />
         </a>
 
         <nav aria-label="Primary" className="hidden lg:flex items-center gap-1">
@@ -278,7 +279,7 @@ export function PortalNavbar() {
                 }`}
               >
                 <img
-                  src={user.avatarUrl || '/assets/images/avatar-maki.jpg'}
+                  src={user.avatarUrl || DEFAULT_AVATAR_URL}
                   alt={user.nickname}
                   className="w-8 h-8 rounded-full object-cover"
                 />

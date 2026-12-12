@@ -238,7 +238,7 @@ export function AdminDashboardPage() {
           <div className="pt-4 border-t border-outline-variant px-2 flex items-center justify-between gap-2">
             <div>
               <p className="font-title text-title-md text-on-surface">{user?.fullName || 'Marco Reyes'}</p>
-              <p className="font-body text-body-sm text-on-surface-muted">Platform Owner &amp; Moderator</p>
+              <p className="font-body text-body-sm text-on-surface-muted">Platform Moderator</p>
             </div>
             <button
               type="button"

@@ -53,7 +53,8 @@ export async function createConfiguredExpressApp(options?: {
     }
     next();
   });
-  app.use(express.json({ limit: '8mb' }));
+  // Vercel caps function request bodies at 4.5 MB; images are compressed client-side to fit.
+  app.use(express.json({ limit: '4400kb' }));
 
   app.use('/api', createApiRouter());
 
@@ -62,6 +63,16 @@ export async function createConfiguredExpressApp(options?: {
       if (!res.headersSent) {
         res.status(err.statusCode).json({ error: err.message });
       }
+      return;
+    }
+    const bodyErrType =
+      err && typeof err === 'object' && 'type' in err ? String((err as { type?: unknown }).type) : '';
+    if (bodyErrType === 'entity.too.large') {
+      if (!res.headersSent) res.status(413).json({ error: 'Request body is too large.' });
+      return;
+    }
+    if (bodyErrType === 'entity.parse.failed') {
+      if (!res.headersSent) res.status(400).json({ error: 'Malformed JSON request body.' });
       return;
     }
     console.error('Unhandled API error:', err instanceof Error ? err.message : 'Unknown error');

@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { db, recordAuditLog, recordCustodyLog } from './db.ts';
 import { getEnv } from './env.ts';
 import { encryptHandoverPin, hashHandoverPin, hashPassword } from './crypto.ts';
-import { PLM_COLLEGES, getBuildingByCodeOrName } from '../src/shared/domain.ts';
+import { DEFAULT_AVATAR_URL, PLM_COLLEGES, getBuildingByCodeOrName } from '../src/shared/domain.ts';
 
 export async function seedDatabaseIfEmpty(): Promise<void> {
   const env = getEnv();
@@ -40,11 +40,11 @@ export async function seedDatabaseIfEmpty(): Promise<void> {
   const anonId = crypto.randomUUID();
 
   await insertProfile.run(makiId, 'Maria Clara Santos', 'Maki', 'mcsantos2023@plm.edu.ph', 'CISTM', '/assets/images/avatar-maki.jpg', pwHash, 'student', true, false, true, true, daysAgo(30), daysAgo(30));
-  await insertProfile.run(modId, 'Marco Reyes', 'Marco Reyes', 'mreyes.mod@plm.edu.ph', 'CISTM', '/assets/images/avatar-maki.jpg', pwHash, 'moderator', true, false, true, true, daysAgo(60), daysAgo(60));
-  await insertProfile.run(rafaelId, 'Rafael Villanueva', 'R. Villanueva', 'rvillanueva2022@plm.edu.ph', 'CE', '/assets/images/avatar-maki.jpg', pwHash, 'student', true, false, true, true, daysAgo(28), daysAgo(28));
-  await insertProfile.run(juanId, 'Juan Dela Cruz', 'Juan Dela Cruz', 'jdelacruz2023@plm.edu.ph', 'CISTM', '/assets/images/avatar-maki.jpg', pwHash, 'student', true, false, true, true, daysAgo(25), daysAgo(25));
-  await insertProfile.run(kikoId, 'Kiko Villanueva', 'Kiko', 'krvillanueva2022@plm.edu.ph', 'CASBE', '/assets/images/avatar-maki.jpg', pwHash, 'student', true, false, true, true, daysAgo(24), daysAgo(24));
-  await insertProfile.run(anonId, 'Andres Bautista', 'AnonUser', 'abautista2024@plm.edu.ph', 'CBA', '/assets/images/avatar-maki.jpg', pwHash, 'student', true, false, true, true, daysAgo(20), daysAgo(20));
+  await insertProfile.run(modId, 'Marco Reyes', 'Marco Reyes', 'mreyes.mod@plm.edu.ph', 'CISTM', DEFAULT_AVATAR_URL, pwHash, 'moderator', true, false, true, true, daysAgo(60), daysAgo(60));
+  await insertProfile.run(rafaelId, 'Rafael Villanueva', 'R. Villanueva', 'rvillanueva2022@plm.edu.ph', 'CE', DEFAULT_AVATAR_URL, pwHash, 'student', true, false, true, true, daysAgo(28), daysAgo(28));
+  await insertProfile.run(juanId, 'Juan Dela Cruz', 'Juan Dela Cruz', 'jdelacruz2023@plm.edu.ph', 'CISTM', DEFAULT_AVATAR_URL, pwHash, 'student', true, false, true, true, daysAgo(25), daysAgo(25));
+  await insertProfile.run(kikoId, 'Kiko Villanueva', 'Kiko', 'krvillanueva2022@plm.edu.ph', 'CASBE', DEFAULT_AVATAR_URL, pwHash, 'student', true, false, true, true, daysAgo(24), daysAgo(24));
+  await insertProfile.run(anonId, 'Andres Bautista', 'AnonUser', 'abautista2024@plm.edu.ph', 'CBA', DEFAULT_AVATAR_URL, pwHash, 'student', true, false, true, true, daysAgo(20), daysAgo(20));
 
   const otherColleges = PLM_COLLEGES.filter((c) => !['CISTM', 'CE', 'CASBE', 'CBA'].includes(c.code));
   const extraUserIds: Record<string, string> = {};

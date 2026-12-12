@@ -1055,6 +1055,17 @@ test('validateProductionSchemaInspection verifies tables, views, columns, indexe
   // Valid snapshot succeeds
   assert.doesNotThrow(() => validateProductionSchemaInspection(makeValidSnapshot()));
 
+  // The real migrated profiles_public view filters on auth_user_id in WHERE — that must pass.
+  const realProfilesView = makeValidSnapshot();
+  realProfilesView.viewDetails![0].definition =
+    'SELECT id, full_name, nickname, email, college FROM profiles p WHERE ((auth_user_id = auth.uid()) OR is_moderator());';
+  assert.doesNotThrow(() => validateProductionSchemaInspection(realProfilesView));
+
+  // ...but projecting password_hash or auth_user_id must fail.
+  const leakyProfilesView = makeValidSnapshot();
+  leakyProfilesView.viewDetails![0].definition = 'SELECT id, auth_user_id, password_hash FROM profiles';
+  assert.throws(() => validateProductionSchemaInspection(leakyProfilesView), /must not expose password_hash/);
+
   // Missing view fails
   const missingView = makeValidSnapshot();
   missingView.views = ['items_public'];

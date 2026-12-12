@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { apiFetch, formatShortDate } from '../api/client.ts';
 import { PortalNavbar } from '../components/PortalNavbar.tsx';
 import { useRouter } from '../context/RouterContext.tsx';
-import { getBuildingByCodeOrName } from '../shared/domain.ts';
+import { ITEM_PLACEHOLDER_IMAGE_URL, getBuildingByCodeOrName } from '../shared/domain.ts';
 
 interface ClaimRecord {
   id: string;
@@ -150,7 +150,7 @@ export function MyClaimsPage() {
                         return (
                           <article key={c.id} className="bg-surface rounded-xl border border-outline-variant p-4 sm:p-5 flex gap-3.5 sm:gap-4">
                             <img
-                              src={c.itemPhotoUrl || '/assets/images/hydro-flask.jpg'}
+                              src={c.itemPhotoUrl || ITEM_PLACEHOLDER_IMAGE_URL}
                               alt={c.itemTitle}
                               className="w-20 h-20 sm:w-24 sm:h-24 rounded-lg object-cover shrink-0 bg-surface-muted"
                             />
@@ -216,7 +216,7 @@ export function MyClaimsPage() {
                         {foundMatches.map((m) => (
                           <article key={m.id} className="bg-surface rounded-xl border border-outline-variant p-4 sm:p-5 flex gap-3.5 sm:gap-4">
                             <img
-                              src={m.itemPhotoUrl || '/assets/images/casio-calculator.jpg'}
+                              src={m.itemPhotoUrl || ITEM_PLACEHOLDER_IMAGE_URL}
                               alt={m.itemTitle}
                               className="w-20 h-20 sm:w-24 sm:h-24 rounded-lg object-cover shrink-0 bg-surface-muted"
                             />

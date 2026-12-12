@@ -1,7 +1,6 @@
 import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
-import { createServer as createViteServer } from 'vite';
 import { getApiExpressApp } from './server/app.ts';
 
 async function startServer() {
@@ -14,6 +13,8 @@ async function startServer() {
   app.use(apiApp);
 
   if (process.env.NODE_ENV !== 'production') {
+    // Vite is a dev-only dependency: import it lazily so production starts don't require it.
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
@@ -21,6 +22,15 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
+    // Mirror the security headers Vercel applies (vercel.json) so self-hosted production behaves the same.
+    const vercelConfig = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'vercel.json'), 'utf8')) as {
+      headers?: { source: string; headers: { key: string; value: string }[] }[];
+    };
+    const globalHeaders = vercelConfig.headers?.find((h) => h.source === '/(.*)')?.headers ?? [];
+    app.use((_req, res, next) => {
+      for (const { key, value } of globalHeaders) res.setHeader(key, value);
+      next();
+    });
     app.use(express.static(distDir));
     app.get('*', (_req, res) => {
       const indexFile = path.join(distDir, 'index.html');

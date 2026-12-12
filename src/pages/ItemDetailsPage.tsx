@@ -77,6 +77,11 @@ export function ItemDetailsPage({ ticketOrId }: ItemDetailsPageProps) {
     void loadItem();
   }, [loadItem]);
 
+  const itemTitle = item ? `${item.title} (${item.ticketId})` : null;
+  useEffect(() => {
+    if (itemTitle) document.title = `${itemTitle} · PLMahanap`;
+  }, [itemTitle]);
+
   const handleDeskPickup = async () => {
     if (!item) return;
     if (!user) {

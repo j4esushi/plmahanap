@@ -677,6 +677,69 @@ export async function withTransaction<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
+let savepointCounter = 0;
+
+/**
+ * Runs `fn` inside a SAVEPOINT when called within `withTransaction`, so a failed statement
+ * (e.g. a unique-constraint violation during code/ticket retry loops) can be rolled back
+ * without aborting the surrounding PostgreSQL transaction. Outside a transaction it simply runs `fn`.
+ */
+export async function withSavepoint<T>(fn: () => Promise<T>): Promise<T> {
+  const tx = txStorage.getStore();
+  if (!tx) return fn();
+  savepointCounter = (savepointCounter + 1) % 1_000_000;
+  const name = `sp_${savepointCounter}`;
+  const execRaw = async (sql: string) => {
+    if (tx.dialect === 'postgres') await tx.client.query(sql);
+    else tx.sqlite.exec(sql);
+  };
+  await execRaw(`SAVEPOINT ${name}`);
+  try {
+    const result = await fn();
+    await execRaw(`RELEASE SAVEPOINT ${name}`);
+    return result;
+  } catch (err) {
+    try {
+      await execRaw(`ROLLBACK TO SAVEPOINT ${name}`);
+      await execRaw(`RELEASE SAVEPOINT ${name}`);
+    } catch {
+      // the outer transaction rollback will clean up
+    }
+    throw err;
+  }
+}
+
+/**
+ * Returns the next free numeric suffix for codes like `PLM-FND-0143` / `CLM-2027-004`,
+ * based on the highest existing value with the given prefix (not COUNT(*), which collides
+ * after purges). Callers still retry on unique violations to handle concurrent inserts.
+ */
+export async function getNextCodeSequence(
+  table: 'items' | 'claims' | 'moderation_flags',
+  prefix: string,
+  floor: number
+): Promise<number> {
+  const column = table === 'items' ? 'ticket_id' : table === 'claims' ? 'claim_code' : 'report_code';
+  // Zero-padded numeric suffixes sort correctly by (length, value) within one prefix.
+  const row = await db
+    .prepare(
+      `SELECT ${column} AS code FROM ${table} WHERE ${column} LIKE ?
+       ORDER BY LENGTH(${column}) DESC, ${column} DESC LIMIT 1`
+    )
+    .get<{ code: string }>(`${prefix}%`);
+  const n = row ? Number.parseInt(String(row.code).slice(prefix.length), 10) : Number.NaN;
+  return (Number.isFinite(n) && n > floor ? n : floor) + 1;
+}
+
+/** True when `err` is a unique violation on the given column (PG constraint name or SQLite message). */
+export function isUniqueViolationOn(err: unknown, column: string): boolean {
+  if (!isUniqueConstraintError(err)) return false;
+  const constraint =
+    err && typeof err === 'object' && 'constraint' in err ? String((err as { constraint?: unknown }).constraint ?? '') : '';
+  const msg = err instanceof Error ? err.message : String(err);
+  return constraint.includes(column) || msg.includes(column);
+}
+
 export function isUniqueConstraintError(err: unknown): boolean {
   const code = err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : '';
   if (code === '23505') return true;
@@ -1166,7 +1229,9 @@ export function validateProductionSchemaInspection(inspection: ProductionSchemaI
       if (!hasBarrier) {
         errors.push(`View public.${vw} must set security_barrier = true`);
       }
-      if (vw === 'profiles_public' && /\b(password_hash|auth_user_id)\b/i.test(detail.definition)) {
+      // Only the projected column list matters: auth_user_id legitimately appears in the WHERE filter.
+      const selectList = detail.definition.split(/\bFROM\b/i)[0] ?? detail.definition;
+      if (vw === 'profiles_public' && /\b(password_hash|auth_user_id)\b/i.test(selectList)) {
         errors.push('View public.profiles_public must not expose password_hash or auth_user_id');
       }
       if (vw === 'items_public' && /\b(id_printed_name|photo_storage_path|preview_storage_path)\b/i.test(detail.definition)) {

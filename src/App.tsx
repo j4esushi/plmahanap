@@ -1,19 +1,35 @@
-import React, { useEffect } from 'react';
+import React, { Suspense, lazy, useEffect } from 'react';
+import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { AuthProvider, useAuth } from './context/AuthContext.tsx';
 import { RouterProvider, useRouter } from './context/RouterContext.tsx';
-import { AdminDashboardPage } from './pages/AdminDashboardPage.tsx';
+import { resolvePageMeta, usePageMeta } from './hooks/usePageMeta.ts';
 import { BrowseFeedPage } from './pages/BrowseFeedPage.tsx';
-import { ItemDetailsPage } from './pages/ItemDetailsPage.tsx';
 import { LandingPage } from './pages/LandingPage.tsx';
-import { LoginPage } from './pages/LoginPage.tsx';
-import { MessagesPage } from './pages/MessagesPage.tsx';
-import { MyClaimsPage } from './pages/MyClaimsPage.tsx';
-import { MyReportsPage } from './pages/MyReportsPage.tsx';
-import { NotificationsPage } from './pages/NotificationsPage.tsx';
-import { ProfilePage } from './pages/ProfilePage.tsx';
-import { RegisterPage } from './pages/RegisterPage.tsx';
-import { ReportItemPage } from './pages/ReportItemPage.tsx';
-import { VerifyEmailResetPage } from './pages/VerifyEmailResetPage.tsx';
+
+// Public entry pages load eagerly; everything else is code-split to keep the first load small.
+const AdminDashboardPage = lazy(() => import('./pages/AdminDashboardPage.tsx').then((m) => ({ default: m.AdminDashboardPage })));
+const ItemDetailsPage = lazy(() => import('./pages/ItemDetailsPage.tsx').then((m) => ({ default: m.ItemDetailsPage })));
+const LoginPage = lazy(() => import('./pages/LoginPage.tsx').then((m) => ({ default: m.LoginPage })));
+const MessagesPage = lazy(() => import('./pages/MessagesPage.tsx').then((m) => ({ default: m.MessagesPage })));
+const MyClaimsPage = lazy(() => import('./pages/MyClaimsPage.tsx').then((m) => ({ default: m.MyClaimsPage })));
+const MyReportsPage = lazy(() => import('./pages/MyReportsPage.tsx').then((m) => ({ default: m.MyReportsPage })));
+const NotificationsPage = lazy(() => import('./pages/NotificationsPage.tsx').then((m) => ({ default: m.NotificationsPage })));
+const ProfilePage = lazy(() => import('./pages/ProfilePage.tsx').then((m) => ({ default: m.ProfilePage })));
+const RegisterPage = lazy(() => import('./pages/RegisterPage.tsx').then((m) => ({ default: m.RegisterPage })));
+const ReportItemPage = lazy(() => import('./pages/ReportItemPage.tsx').then((m) => ({ default: m.ReportItemPage })));
+const VerifyEmailResetPage = lazy(() => import('./pages/VerifyEmailResetPage.tsx').then((m) => ({ default: m.VerifyEmailResetPage })));
+
+function PageLoading() {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="min-h-screen flex items-center justify-center bg-background text-on-surface-muted font-body text-body-md"
+    >
+      Loading PLMahanap...
+    </div>
+  );
+}
 
 import { PublicNavbar } from './components/PortalNavbar.tsx';
 
@@ -169,6 +185,7 @@ function ModeratorRoute({ children }: { children: React.ReactNode }) {
 
 function AppRoutes() {
   const { pathname } = useRouter();
+  usePageMeta(pathname, resolvePageMeta(pathname));
 
   if (pathname === '/' || pathname === '') {
     return <LandingPage />;
@@ -246,7 +263,11 @@ export default function App() {
   return (
     <RouterProvider>
       <AuthProvider>
-        <AppRoutes />
+        <ErrorBoundary>
+          <Suspense fallback={<PageLoading />}>
+            <AppRoutes />
+          </Suspense>
+        </ErrorBoundary>
       </AuthProvider>
     </RouterProvider>
   );

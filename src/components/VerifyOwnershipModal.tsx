@@ -185,7 +185,7 @@ export function VerifyOwnershipModal({ open, item, onClose, onSubmitted }: Verif
                     {proofFile ? proofFile.name : 'Attach supporting photo'}
                   </p>
                   <p className="font-body text-body-sm text-on-surface-muted">
-                    PNG or JPG up to 5MB · Visible only to the finder
+                    PNG, JPG or WebP up to 20MB (auto-compressed) · Visible only to the finder
                   </p>
                 </div>
               </div>

@@ -1,0 +1,12 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /admin
+Disallow: /profile
+Disallow: /messages
+Disallow: /notifications
+Disallow: /my-reports
+Disallow: /my-claims
+Disallow: /claims
+Disallow: /report
+Disallow: /verify-email
