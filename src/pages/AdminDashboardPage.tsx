@@ -35,22 +35,6 @@ interface ModerationReportDTO {
   createdAt: string;
 }
 
-interface PendingClaimDTO {
-  id: string;
-  claimCode: string;
-  ticketId: string;
-  itemTitle: string;
-  itemCategoryLabel: string;
-  securityQuestion: string | null;
-  securityAnswer: string | null;
-  custody: string | null;
-  claimantHandle: string;
-  finderHandle: string;
-  finderVerifiedAt: string | null;
-  canDecide: boolean;
-  createdAt: string;
-}
-
 interface AdminUserDTO {
   id: string;
   fullName: string;
@@ -73,7 +57,6 @@ export function AdminDashboardPage() {
   const [reports, setReports] = useState<ModerationReportDTO[]>([]);
   const [dropOffLogs, setDropOffLogs] = useState<PublicItemDTO[]>([]);
   const [users, setUsers] = useState<AdminUserDTO[]>([]);
-  const [pendingClaims, setPendingClaims] = useState<PendingClaimDTO[]>([]);
   const [lastMaintenanceRun, setLastMaintenanceRun] = useState<{ at?: string; trigger?: string; backupRan?: boolean; smtpLogin?: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -91,14 +74,12 @@ export function AdminDashboardPage() {
       const res = await apiFetch<{
         analytics: PlatformAnalytics;
         moderationReports: ModerationReportDTO[];
-        pendingClaims?: PendingClaimDTO[];
         lastMaintenanceRun?: { at?: string; trigger?: string; backupRan?: boolean; smtpLogin?: string } | null;
         dropOffLogs: PublicItemDTO[];
         users: AdminUserDTO[];
       }>('/api/admin/overview');
       setAnalytics(res.analytics);
       setReports(res.moderationReports || []);
-      setPendingClaims(res.pendingClaims || []);
       setDropOffLogs(res.dropOffLogs || []);
       setUsers(res.users || []);
       setLastMaintenanceRun(res.lastMaintenanceRun ?? null);
@@ -144,28 +125,6 @@ export function AdminDashboardPage() {
       await loadAdminOverview();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not complete moderation action.');
-    } finally {
-      setBusyAction(null);
-    }
-  };
-
-  const handleClaimDecision = async (claim: PendingClaimDTO, decision: 'approve' | 'decline') => {
-    if (
-      decision === 'decline' &&
-      !window.confirm(`Reject claim ${claim.claimCode} for ${claim.ticketId}? The claimant will be notified.`)
-    ) {
-      return;
-    }
-    setBusyAction(`claim-${claim.id}-${decision}`);
-    setError(null);
-    try {
-      await apiFetch(`/api/claims/${claim.id}/decision`, {
-        method: 'POST',
-        body: JSON.stringify({ decision }),
-      });
-      await loadAdminOverview();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not update the claim.');
     } finally {
       setBusyAction(null);
     }
@@ -540,80 +499,6 @@ export function AdminDashboardPage() {
                 </article>
               </section>
 
-              {/* Ownership claims on found posts: final approval by a moderator who is not part of the claim */}
-              <section id="pending-claims" className="bg-surface rounded-xl border border-outline-variant p-6 space-y-4">
-                <div>
-                  <h2 className="font-headline text-headline-sm text-on-surface">
-                    Claims Awaiting Approval ({pendingClaims.length})
-                  </h2>
-                  <p className="font-body text-body-sm text-on-surface-muted">
-                    Ownership claims on found items. The finder verifies the answer; a moderator gives final approval.
-                    The item is marked Returned only after the Handover PIN is confirmed at turnover.
-                  </p>
-                </div>
-                {pendingClaims.length === 0 ? (
-                  <p className="font-body text-body-md text-on-surface-muted">No ownership claims are waiting.</p>
-                ) : (
-                  <ul className="divide-y divide-outline-variant">
-                    {pendingClaims.map((c) => (
-                      <li key={c.id} className="py-4 flex flex-col lg:flex-row lg:items-start justify-between gap-3">
-                        <div className="space-y-1 min-w-0">
-                          <p className="font-title text-title-md text-on-surface">
-                            {c.claimCode} · {c.itemTitle}{' '}
-                            <span className="font-mono text-mono-sm text-on-surface-muted">
-                              ({c.ticketId} · {c.itemCategoryLabel})
-                            </span>
-                          </p>
-                          <p className="font-body text-body-sm text-on-surface-muted">
-                            Claimant {c.claimantHandle} · Finder {c.finderHandle}
-                          </p>
-                          {c.securityQuestion && (
-                            <p className="font-body text-body-sm text-on-surface">
-                              <strong>Question:</strong> {c.securityQuestion}
-                            </p>
-                          )}
-                          <p className="font-body text-body-sm text-on-surface">
-                            <strong>Answer:</strong> {c.securityAnswer || '—'}
-                          </p>
-                          <span
-                            className={`inline-block px-2.5 py-0.5 rounded-full font-label text-label-sm ${
-                              c.finderVerifiedAt
-                                ? 'bg-found-container text-on-found-container'
-                                : 'bg-review-container text-on-review-container'
-                            }`}
-                          >
-                            {c.finderVerifiedAt ? 'Finder verified the answer' : 'Awaiting finder verification'}
-                          </span>
-                        </div>
-                        {c.canDecide ? (
-                          <div className="flex flex-wrap gap-2 shrink-0">
-                            <button
-                              type="button"
-                              disabled={busyAction !== null}
-                              onClick={() => void handleClaimDecision(c, 'approve')}
-                              className="px-3 py-1.5 rounded bg-primary text-on-primary font-label text-label-sm hover:bg-primary-hover disabled:opacity-60"
-                            >
-                              Approve
-                            </button>
-                            <button
-                              type="button"
-                              disabled={busyAction !== null}
-                              onClick={() => void handleClaimDecision(c, 'decline')}
-                              className="px-3 py-1.5 rounded border border-outline-variant bg-surface text-lost font-label text-label-sm hover:bg-surface-muted disabled:opacity-60"
-                            >
-                              Reject
-                            </button>
-                          </div>
-                        ) : (
-                          <span className="font-body text-body-sm text-on-surface-muted shrink-0">
-                            You are part of this claim, so another moderator must decide it.
-                          </span>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
 
               {/* Moderation & Flagged Evidence */}
               <section id="claims-mgmt" className="bg-surface rounded-xl border border-outline-variant p-6 space-y-4">

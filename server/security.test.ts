@@ -421,51 +421,33 @@ test('End-to-end API security regressions: enumeration, PIN bypass, archived ite
     });
     assert.equal(directReturnBlocked.status, 409);
 
-    // 6. Claim workflow: the claimant can never decide their own claim, and the finder (poster of a
-    // FOUND item) cannot approve alone; the finder verifies, then a moderator gives final approval.
+    // 6. Claim workflow: the claimant can never decide their own claim, an unrelated user cannot decide it,
+    // and the finder (poster of the FOUND item) approves after checking the answer. No moderator step.
     const claimantSelfApprove = await owner.client.request('POST', `/api/claims/${claimId}/decision`, {
       decision: 'approve',
     });
     assert.equal(claimantSelfApprove.status, 403, claimantSelfApprove.text);
-    const finderApprove = await finder.client.request('POST', `/api/claims/${claimId}/decision`, {
-      decision: 'approve',
-    });
-    assert.equal(finderApprove.status, 403, finderApprove.text);
     const outsiderDecide = await outsider.client.request('POST', `/api/claims/${claimId}/decision`, {
       decision: 'decline',
     });
     assert.equal(outsiderDecide.status, 403, outsiderDecide.text);
-    const finderVerify = await finder.client.request('POST', `/api/claims/${claimId}/decision`, {
+    const oldVerifyStep = await finder.client.request('POST', `/api/claims/${claimId}/decision`, {
       decision: 'verify',
     });
-    assert.equal(finderVerify.status, 200, finderVerify.text);
-    const verifiedRow = await db
-      .prepare('SELECT status, finder_verified_at, finder_verified_by_user_id FROM claims WHERE id = ?')
-      .get<{ status: string; finder_verified_at: string | null; finder_verified_by_user_id: string | null }>(claimId);
-    assert.equal(verifiedRow?.status, 'pending');
-    assert.ok(verifiedRow?.finder_verified_at);
-    assert.equal(verifiedRow?.finder_verified_by_user_id, finder.userId);
-
-    // A moderator who is not part of the claim approves; nobody but the owner sees the PIN.
-    await db.prepare(`UPDATE profiles SET role = 'moderator' WHERE id = ?`).run(outsider.userId);
-    const modQueue = await outsider.client.request('GET', '/api/admin/overview');
-    assert.equal(modQueue.status, 200, modQueue.text);
-    const queued = (modQueue.json?.pendingClaims as Array<{ id: string; canDecide: boolean; finderVerifiedAt: string | null }>) || [];
-    const queuedClaim = queued.find((c) => c.id === claimId);
-    assert.ok(queuedClaim?.canDecide);
-    assert.ok(queuedClaim?.finderVerifiedAt);
-    const approveRes = await outsider.client.request('POST', `/api/claims/${claimId}/decision`, {
+    assert.equal(oldVerifyStep.status, 400, 'the separate verify step no longer exists');
+    const approveRes = await finder.client.request('POST', `/api/claims/${claimId}/decision`, {
       decision: 'approve',
     });
-    await db.prepare(`UPDATE profiles SET role = 'student' WHERE id = ?`).run(outsider.userId);
     assert.equal(approveRes.status, 200, approveRes.text);
-    assert.equal(approveRes.json?.handoverPin, null);
+    assert.equal(approveRes.json?.handoverPin, null, 'only the owner sees the PIN');
+    const overviewNoQueue = await finder.client.request('GET', '/api/admin/overview');
+    assert.equal(overviewNoQueue.status, 403, 'non-moderators still cannot open the console');
     const approvedRow = await db
       .prepare('SELECT status, approved_at, approved_by_user_id, returned_at FROM claims WHERE id = ?')
       .get<{ status: string; approved_at: string | null; approved_by_user_id: string | null; returned_at: string | null }>(claimId);
     assert.equal(approvedRow?.status, 'approved');
     assert.ok(approvedRow?.approved_at);
-    assert.equal(approvedRow?.approved_by_user_id, outsider.userId);
+    assert.equal(approvedRow?.approved_by_user_id, finder.userId);
     assert.equal(approvedRow?.returned_at, null, 'approval alone must not mark the item returned');
     const approvedItem = await db.prepare('SELECT status FROM items WHERE id = ?').get<{ status: string }>(item.id);
     assert.equal(approvedItem?.status, 'claim_approved');

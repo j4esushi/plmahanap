@@ -2961,7 +2961,7 @@ export function createApiRouter(): express.Router {
         String(item.user_id),
         'verification_pending',
         `New ownership claim on ${String(item.title)}`,
-        `@${user.nickname} • ${user.college} answered your security question for ${String(item.ticket_id)}. Open Messages to verify or reject the answer; a moderator gives final approval.`,
+        `@${user.nickname} • ${user.college} answered your security question for ${String(item.ticket_id)}. Open Messages to approve or reject the claim.`,
         '/messages'
       );
 
@@ -3159,16 +3159,9 @@ export function createApiRouter(): express.Router {
         res.status(403).json({ error: 'Only the item owner or a moderator can decide this claim.' });
         return;
       }
-      // A claim on a FOUND post is decided against the finder's own report, so the finder may verify the
-      // claimant's answer but final approval comes from a moderator who is neither the finder nor the claimant.
-      // On a LOST post the poster is the owner, so the owner approves the finder's match.
-      if (decision === 'approve' && isOwnershipClaim && (isPoster || !isModerator)) {
-        res.status(403).json({
-          error:
-            'The finder cannot approve an ownership claim alone. Mark the answer as verified and a PLMahanap moderator will give final approval.',
-        });
-        return;
-      }
+      // The poster decides: on a LOST post the owner approves the finder's match; on a FOUND post the
+      // finder approves the claimant after checking their answer. The item is marked Returned only after
+      // the finder enters the owner's Handover PIN at turnover.
 
       const nowIso = new Date().toISOString();
       const itemId = String(claim.item_id);
@@ -3177,59 +3170,6 @@ export function createApiRouter(): express.Router {
         String(claim.item_owner_id),
         String(claim.claimant_user_id)
       );
-
-      if (decision === 'verify') {
-        if (!isOwnershipClaim || !isPoster) {
-          res.status(403).json({ error: 'Only the finder can verify an ownership claim on their found post.' });
-          return;
-        }
-        if (claim.status !== 'pending') {
-          res.status(409).json({ error: 'Only a pending claim can be verified.' });
-          return;
-        }
-        if (claim.finder_verified_at) {
-          res.json({ ok: true, status: 'pending', finderVerified: true });
-          return;
-        }
-        const verifyRes = await db
-          .prepare(
-            `UPDATE claims SET finder_verified_at = ?, finder_verified_by_user_id = ?, updated_at = ?
-             WHERE id = ? AND status = 'pending' AND finder_verified_at IS NULL`
-          )
-          .run(nowIso, user.id, nowIso, claimId);
-        if (verifyRes.changes === 0) {
-          res.status(409).json({ error: 'This claim state changed concurrently.' });
-          return;
-        }
-        await recordAuditLog({
-          actorUserId: user.id,
-          action: 'claim_finder_verified',
-          entityType: 'claim',
-          entityId: claimId,
-          metadata: { itemId },
-        });
-        const mods = await db
-          .prepare(`SELECT id FROM profiles WHERE role = 'moderator' AND is_suspended = false AND id NOT IN (?, ?)`)
-          .all<{ id: string }>(user.id, String(claim.claimant_user_id));
-        for (const m of mods) {
-          await createNotification(
-            String(m.id),
-            'moderation',
-            `Claim ready for approval: ${String(claim.ticket_id)}`,
-            `The finder verified claim ${String(claim.claim_code)} for ${String(claim.item_title)}. Review and approve or reject it.`,
-            '/admin'
-          );
-        }
-        await createNotification(
-          String(claim.claimant_user_id),
-          'verification_pending',
-          `Finder verified your answer for ${String(claim.item_title)}`,
-          `A PLMahanap moderator will now review claim ${String(claim.claim_code)} and give final approval.`,
-          '/my-claims'
-        );
-        res.json({ ok: true, status: 'pending', finderVerified: true });
-        return;
-      }
 
       if (decision === 'approve') {
         if (claim.item_status === 'returned' || claim.item_status === 'closed' || claim.item_status === 'archived') {
@@ -3742,7 +3682,7 @@ export function createApiRouter(): express.Router {
           isOwner: isUserOwner,
           isFinder: !isUserOwner,
           // On a LOST post the poster is the owner and confirms the finder's match. On a FOUND post the poster
-          // is the finder: they may only verify the answer or reject; a moderator gives final approval.
+          // is the finder: they check the claimant's answer, then approve or reject.
           canApproveClaim: itemPosterId === user.id && String(r.claim_kind || 'ownership_claim') === 'found_match',
           canVerifyClaim: itemPosterId === user.id && String(r.claim_kind || 'ownership_claim') !== 'found_match',
           finderVerifiedAt: r.claim_finder_verified_at ? toIso(r.claim_finder_verified_at) : null,
@@ -4148,41 +4088,6 @@ export function createApiRouter(): express.Router {
         )
         .all<Record<string, unknown>>();
 
-      // Ownership claims on FOUND posts need a moderator's final approval (the finder can only verify).
-      const pendingClaimRows = await db
-        .prepare(
-          `SELECT c.id, c.claim_code, c.security_answer, c.finder_verified_at, c.created_at, c.claimant_user_id,
-                  i.ticket_id, i.title AS item_title, i.category, i.category_other, i.security_question, i.custody AS item_custody,
-                  i.user_id AS finder_user_id,
-                  cu.nickname AS claimant_nickname, cu.college AS claimant_college,
-                  fu.nickname AS finder_nickname, fu.college AS finder_college
-           FROM claims c
-           JOIN items i ON i.id = c.item_id
-           JOIN profiles cu ON cu.id = c.claimant_user_id
-           JOIN profiles fu ON fu.id = i.user_id
-           WHERE c.kind = 'ownership_claim' AND c.status = 'pending'
-             AND i.status NOT IN ('returned', 'closed', 'archived', 'claim_approved')
-           ORDER BY c.finder_verified_at IS NULL, c.created_at ASC
-           LIMIT 100`
-        )
-        .all<Record<string, unknown>>();
-      const pendingClaims = pendingClaimRows.map((c) => ({
-        id: String(c.id),
-        claimCode: String(c.claim_code),
-        ticketId: String(c.ticket_id),
-        itemTitle: String(c.item_title),
-        itemCategoryLabel: getCategoryDisplayLabel(String(c.category), c.category_other ? String(c.category_other) : null),
-        securityQuestion: c.security_question ? String(c.security_question) : null,
-        securityAnswer: c.security_answer ? String(c.security_answer) : null,
-        custody: c.item_custody ? String(c.item_custody) : null,
-        claimantHandle: `@${String(c.claimant_nickname)} • ${String(c.claimant_college)}`,
-        finderHandle: `@${String(c.finder_nickname)} • ${String(c.finder_college)}`,
-        finderVerifiedAt: c.finder_verified_at ? toIso(c.finder_verified_at) : null,
-        // A moderator never decides a claim they are part of.
-        canDecide: String(c.claimant_user_id) !== user.id && String(c.finder_user_id) !== user.id,
-        createdAt: toIso(c.created_at),
-      }));
-
       let lastMaintenanceRun: Record<string, unknown> | null = null;
       try {
         const metaRow = await db
@@ -4196,7 +4101,6 @@ export function createApiRouter(): express.Router {
       res.json({
         analytics,
         moderationReports,
-        pendingClaims,
         lastMaintenanceRun,
         dropOffLogs: items,
         custodyLogs: custodyLogsRaw.map((cl) => ({

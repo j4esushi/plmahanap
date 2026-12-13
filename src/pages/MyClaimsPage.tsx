@@ -184,7 +184,7 @@ export function MyClaimsPage() {
                                 <p className="font-body text-body-sm text-on-surface-muted">
                                   {approved
                                     ? 'Awaiting item turnover · Share this Handover PIN with the finder only when you receive your item'
-                                    : `${c.finderVerifiedAt ? 'Finder verified your answer · awaiting moderator approval' : 'Awaiting finder verification'} · ${getBuildingByCodeOrName(c.itemBuilding).selectLabel}`}
+                                    : `Awaiting finder verification · ${getBuildingByCodeOrName(c.itemBuilding).selectLabel}`}
                                 </p>
                                 {approved && c.handoverPin && (
                                   <div className="inline-flex items-center gap-2 px-3 py-1 rounded-md bg-primary text-on-primary font-mono text-label-lg tracking-widest">

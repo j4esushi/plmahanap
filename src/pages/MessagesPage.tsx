@@ -185,8 +185,6 @@ export function MessagesPage() {
       setStatusNotice(
         decision === 'approve'
           ? 'Approved! The item is now Awaiting Item Turnover. It is marked Returned only after the Handover PIN is confirmed at meetup.'
-          : decision === 'verify'
-          ? 'Answer marked as verified. A PLMahanap moderator will give final approval.'
           : decision === 'revoke'
           ? 'Approval revoked, Handover PIN invalidated, and listing reopened.'
           : decision === 'not_my_item'
@@ -455,20 +453,14 @@ export function MessagesPage() {
                             {(activeThread.claimStatus === 'pending' || activeThread.claimStatus === 'revoked') &&
                               activeThread.itemStatus !== 'returned' && (
                                 <>
-                                  {activeThread.claimStatus === 'pending' && !activeThread.finderVerifiedAt ? (
-                                    <button
-                                      type="button"
-                                      disabled={actionBusy}
-                                      onClick={() => void handleDecision('verify')}
-                                      className="px-3 py-1.5 rounded bg-primary text-on-primary font-label text-label-sm hover:bg-primary-hover disabled:opacity-60"
-                                    >
-                                      Answer Matches · Send for Approval
-                                    </button>
-                                  ) : (
-                                    <span className="px-3 py-1.5 rounded bg-review-container text-on-review-container font-label text-label-sm">
-                                      Verified · Awaiting Moderator Approval
-                                    </span>
-                                  )}
+                                  <button
+                                    type="button"
+                                    disabled={actionBusy}
+                                    onClick={() => void handleDecision('approve')}
+                                    className="px-3 py-1.5 rounded bg-primary text-on-primary font-label text-label-sm hover:bg-primary-hover disabled:opacity-60"
+                                  >
+                                    Answer Matches · Approve Claim
+                                  </button>
                                   <button
                                     type="button"
                                     disabled={actionBusy}

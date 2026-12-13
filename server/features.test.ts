@@ -695,7 +695,7 @@ test('open registration, Other category, validated locations and the lost-item m
     const itemAfter = await db.prepare('SELECT status FROM items WHERE id = ?').get<{ status: string }>(lost.id);
     assert.equal(itemAfter?.status, 'claim_approved');
 
-    // FOUND post: the finder verifies, then a moderator who is not part of the claim approves.
+    // FOUND post: the finder checks the claimant's answer and approves.
     const foundPost = await other.client.request('POST', '/api/items', {
       type: 'found',
       title: `Black Umbrella ${suffix}`,
@@ -726,26 +726,20 @@ test('open registration, Other category, validated locations and the lost-item m
     });
     assert.equal(claim.status, 201, claim.text);
     const ownershipId = String(claim.json?.claimId);
-    const finderApprove = await other.client.request('POST', `/api/claims/${ownershipId}/decision`, { decision: 'approve' });
-    assert.equal(finderApprove.status, 403, finderApprove.text);
-    const verify = await other.client.request('POST', `/api/claims/${ownershipId}/decision`, { decision: 'verify' });
-    assert.equal(verify.status, 200, verify.text);
+    // The finder approves directly; there is no moderator queue any more.
     await db.prepare(`UPDATE profiles SET role = 'moderator' WHERE id = ?`).run(finder.id);
     const overview = await finder.client.request('GET', '/api/admin/overview');
     assert.equal(overview.status, 200, overview.text);
-    const pending = ((overview.json?.pendingClaims ?? []) as Array<{ id: string; canDecide: boolean; itemCategoryLabel: string }>).find(
-      (c) => c.id === ownershipId
-    );
-    assert.ok(pending?.canDecide);
-    assert.equal(pending?.itemCategoryLabel, 'Umbrella');
-    const modApprove = await finder.client.request('POST', `/api/claims/${ownershipId}/decision`, { decision: 'approve' });
-    assert.equal(modApprove.status, 200, modApprove.text);
+    assert.equal(overview.json?.pendingClaims, undefined);
+    const finderApprove = await other.client.request('POST', `/api/claims/${ownershipId}/decision`, { decision: 'approve' });
+    assert.equal(finderApprove.status, 200, finderApprove.text);
     const ownershipRow = await db
-      .prepare('SELECT status, finder_verified_by_user_id, approved_by_user_id FROM claims WHERE id = ?')
-      .get<{ status: string; finder_verified_by_user_id: string; approved_by_user_id: string }>(ownershipId);
+      .prepare('SELECT status, approved_by_user_id FROM claims WHERE id = ?')
+      .get<{ status: string; approved_by_user_id: string }>(ownershipId);
     assert.equal(ownershipRow?.status, 'approved');
-    assert.equal(ownershipRow?.finder_verified_by_user_id, other.id);
-    assert.equal(ownershipRow?.approved_by_user_id, finder.id);
+    assert.equal(ownershipRow?.approved_by_user_id, other.id);
+    const foundAfter = await db.prepare('SELECT status FROM items WHERE id = ?').get<{ status: string }>(found.id);
+    assert.equal(foundAfter?.status, 'claim_approved', 'approval alone never marks the item Returned');
   } finally {
     await flushPendingEmails();
     await new Promise<void>((resolve) => server.close(() => resolve()));

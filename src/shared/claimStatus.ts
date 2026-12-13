@@ -15,5 +15,5 @@ export function getClaimStatusLabel(input: {
   if (input.status === 'declined' || input.status === 'not_my_item') return 'Rejected';
   if (input.status === 'revoked') return 'Approval Revoked · Reopened';
   if (input.kind === 'found_match') return 'Pending · Awaiting Owner Confirmation';
-  return input.finderVerifiedAt ? 'Pending · Awaiting Moderator Approval' : 'Pending · Awaiting Finder Verification';
+  return 'Pending · Awaiting Finder Verification';
 }
