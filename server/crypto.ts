@@ -39,7 +39,7 @@ export function hashToken(rawToken: string): string {
     .digest('hex');
 }
 
-export function hashOtpCode(email: string, purpose: 'verify_email' | 'password_reset', code: string): string {
+export function hashOtpCode(email: string, purpose: 'verify_email' | 'password_reset' | 'change_email', code: string): string {
   const normalized = email.trim().toLowerCase();
   return crypto
     .createHmac('sha256', getEnv().sessionSecret)
@@ -49,7 +49,7 @@ export function hashOtpCode(email: string, purpose: 'verify_email' | 'password_r
 
 export function verifyOtpHash(
   email: string,
-  purpose: 'verify_email' | 'password_reset',
+  purpose: 'verify_email' | 'password_reset' | 'change_email',
   enteredCode: string,
   expectedHash: string
 ): boolean {

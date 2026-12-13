@@ -756,3 +756,144 @@ test('open registration, Other category, validated locations and the lost-item m
     resetEnvCache();
   }
 });
+
+test('a signed-in user can change their login email only after verifying the new address', async () => {
+  const prevEnv = { ...process.env };
+  process.env = { ...prevEnv, NODE_ENV: 'development', SMTP_HOST: '', SMTP_USER: '', SMTP_PASS: '', ALLOW_SIMULATED_OTP: 'true' };
+  resetEnvCache();
+  const app = await getApiExpressApp();
+  const server = http.createServer(app);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const addr = server.address();
+  assert.ok(addr && typeof addr === 'object');
+  const baseUrl = `http://127.0.0.1:${addr.port}`;
+  await db.prepare(`DELETE FROM rate_limits WHERE key LIKE 'auth:register:%' OR key LIKE 'profile:email-%'`).run();
+
+  const suffix = crypto.randomUUID().slice(0, 8);
+  const password = 'PlmEmailChange!2026';
+  const userIds: string[] = [];
+  const emails: string[] = [];
+  let ipSeq = 1;
+  const register = async (email: string, nick: string) => {
+    emails.push(email.toLowerCase());
+    const client = makeClient(baseUrl, `10.88.${ipSeq++}.9`);
+    const reg = await client.request('POST', '/api/auth/register', {
+      fullName: `${nick} Tester`, nickname: `${nick}_${suffix}`.slice(0, 20), email, college: 'CISTM', password,
+    });
+    assert.equal(reg.status, 201, reg.text);
+    const ver = await client.request('POST', '/api/auth/verify-otp', { email: email.toLowerCase(), code: String(reg.json?.devOtp) });
+    assert.equal(ver.status, 200, ver.text);
+    const id = String((ver.json?.user as { id: string } | undefined)?.id);
+    userIds.push(id);
+    return { client, id };
+  };
+
+  try {
+    const oldEmail = `owner.${suffix}@plm.edu.ph`;
+    const newEmail = `owner.new.${suffix}@gmail.com`;
+    emails.push(newEmail);
+    const owner = await register(oldEmail, 'emailowner');
+    const other = await register(`other.${suffix}@yahoo.com`, 'emailother');
+    // Give the owner data that must survive the change.
+    await db.prepare(`UPDATE profiles SET role = 'moderator' WHERE id = ?`).run(owner.id);
+    const created = await owner.client.request('POST', '/api/items', {
+      type: 'lost', title: `Keys ${suffix}`, category: 'Accessories', building: 'GV', eventAt: new Date().toISOString(),
+      description: 'Silver keys on a blue lanyard.',
+    });
+    assert.equal(created.status, 201, created.text);
+    const before = await db.prepare('SELECT id, role, password_hash, full_name, nickname, college, created_at FROM profiles WHERE id = ?').get<Record<string, unknown>>(owner.id);
+
+    // Signed-out requests are refused.
+    const anon = makeClient(baseUrl, '10.88.200.1');
+    assert.equal((await anon.request('POST', '/api/profile/email/request', { newEmail, currentPassword: password })).status, 401);
+    assert.equal((await anon.request('POST', '/api/profile/email/confirm', { newEmail, code: '123456' })).status, 401);
+
+    // Wrong password, invalid address, same address and an address owned by another account are refused.
+    assert.equal((await owner.client.request('POST', '/api/profile/email/request', { newEmail, currentPassword: 'Wrong!Pass123' })).status, 403);
+    assert.equal((await owner.client.request('POST', '/api/profile/email/request', { newEmail: 'bad@x', currentPassword: password })).status, 400);
+    assert.equal((await owner.client.request('POST', '/api/profile/email/request', { newEmail: oldEmail.toUpperCase(), currentPassword: password })).status, 400);
+    const taken = await owner.client.request('POST', '/api/profile/email/request', { newEmail: `OTHER.${suffix}@yahoo.com`, currentPassword: password });
+    assert.equal(taken.status, 409);
+    assert.match(String(taken.json?.error), /already used by another/);
+
+    // A valid request sends a code to the new address; the account email is unchanged until confirmed.
+    const reqRes = await owner.client.request('POST', '/api/profile/email/request', { newEmail, currentPassword: password });
+    assert.equal(reqRes.status, 200, reqRes.text);
+    const code1 = String(reqRes.json?.devOtp);
+    assert.match(code1, /^\d{6}$/);
+    assert.equal((await db.prepare('SELECT email FROM profiles WHERE id = ?').get<{ email: string }>(owner.id))?.email, oldEmail);
+    assert.equal((await owner.client.request('POST', '/api/auth/login', { email: oldEmail, password })).status, 200, 'old email still signs in while pending');
+
+    // Another account cannot use the owner's code, and a wrong code fails.
+    assert.equal((await other.client.request('POST', '/api/profile/email/confirm', { newEmail, code: code1 })).status, 400);
+    const wrong = code1 === '000000' ? '111111' : '000000';
+    assert.equal((await owner.client.request('POST', '/api/profile/email/confirm', { newEmail, code: wrong })).status, 400);
+
+    // Resending replaces the first code.
+    const resend = await owner.client.request('POST', '/api/profile/email/request', { newEmail, currentPassword: password });
+    const code2 = String(resend.json?.devOtp);
+    if (code1 !== code2) {
+      assert.equal((await owner.client.request('POST', '/api/profile/email/confirm', { newEmail, code: code1 })).status, 400, 'old code no longer works');
+    }
+
+    // An expired code is refused.
+    await db.prepare(`UPDATE otp_codes SET expires_at = ? WHERE user_id = ? AND purpose = 'change_email' AND used_at IS NULL`)
+      .run(new Date(Date.now() - 1000).toISOString(), owner.id);
+    assert.equal((await owner.client.request('POST', '/api/profile/email/confirm', { newEmail, code: code2 })).status, 400);
+    assert.equal((await db.prepare('SELECT email FROM profiles WHERE id = ?').get<{ email: string }>(owner.id))?.email, oldEmail);
+
+    // A pending password-reset code for the old address must stop working after the change.
+    const reset = await anon.request('POST', '/api/auth/request-reset', { email: oldEmail });
+    const resetCode = String(reset.json?.devOtp);
+
+    // The request limit (5 per 15 minutes) has been reached by now.
+    const limited = await owner.client.request('POST', '/api/profile/email/request', { newEmail, currentPassword: password });
+    assert.equal(limited.status, 429);
+    await db.prepare(`DELETE FROM rate_limits WHERE key LIKE 'profile:email-%'`).run();
+
+    // Fresh code → success.
+    const fresh = await owner.client.request('POST', '/api/profile/email/request', { newEmail: newEmail.toUpperCase(), currentPassword: password });
+    const code3 = String(fresh.json?.devOtp);
+    const done = await owner.client.request('POST', '/api/profile/email/confirm', { newEmail, code: code3 });
+    assert.equal(done.status, 200, done.text);
+    assert.equal(((done.json ?? {}).user as { id: string; email: string }).id, owner.id);
+    assert.equal(((done.json ?? {}).user as { id: string; email: string }).email, newEmail);
+    assert.doesNotMatch(done.text, new RegExp(code3), 'the code is never echoed back');
+
+    // Same account, same role, password, details and data; only the email changed.
+    const after = await db.prepare('SELECT id, role, password_hash, full_name, nickname, college, created_at FROM profiles WHERE id = ?').get<Record<string, unknown>>(owner.id);
+    assert.deepEqual(after, before);
+    const items = await db.prepare('SELECT COUNT(*) AS c FROM items WHERE user_id = ?').get<{ c: number }>(owner.id);
+    assert.equal(Number(items?.c), 1);
+    assert.equal(Number((await db.prepare('SELECT COUNT(*) AS c FROM profiles WHERE lower(email) IN (?, ?)').get<{ c: number }>(oldEmail, newEmail))?.c), 1, 'no second account');
+
+    // The used code cannot be reused, and the session stays valid.
+    assert.equal((await owner.client.request('POST', '/api/profile/email/confirm', { newEmail, code: code3 })).status, 400);
+    assert.equal((((await owner.client.request("GET", "/api/auth/me")).json ?? {}).user as { email: string }).email, newEmail);
+
+    // Login works with the new email only; the old reset code is dead; reset now goes to the new email.
+    const fresh2 = makeClient(baseUrl, '10.88.201.1');
+    assert.equal((await fresh2.request('POST', '/api/auth/login', { email: oldEmail, password })).status, 401);
+    assert.equal((await fresh2.request('POST', '/api/auth/login', { email: newEmail, password })).status, 200);
+    assert.equal((await anon.request('POST', '/api/auth/reset-password', { email: oldEmail, code: resetCode, newPassword: 'Another!Pass2026' })).status, 400);
+    const newReset = await anon.request('POST', '/api/auth/request-reset', { email: newEmail });
+    assert.match(String(newReset.json?.devOtp), /^\d{6}$/);
+
+    // The previous address got a security notice; an audit entry was written without the full addresses.
+    await flushPendingEmails();
+    assert.ok(getLocalEmailLog().some((m) => m.to === oldEmail && /login email was changed/i.test(m.subject)));
+    const audit = await db.prepare(`SELECT metadata FROM audit_logs WHERE entity_id = ? AND action = 'profile.email_changed'`).get<{ metadata: string }>(owner.id);
+    assert.ok(audit && !String(audit.metadata).includes(newEmail) && !String(audit.metadata).includes(oldEmail));
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    for (const id of userIds) {
+      await db.prepare('DELETE FROM items WHERE user_id = ?').run(id);
+      await db.prepare('DELETE FROM audit_logs WHERE actor_user_id = ?').run(id);
+      await db.prepare('DELETE FROM profiles WHERE id = ?').run(id);
+    }
+    for (const email of emails) await db.prepare('DELETE FROM otp_codes WHERE email = ?').run(email);
+    await db.prepare(`DELETE FROM rate_limits WHERE key LIKE '%10.88.%' OR key LIKE 'auth:%' OR key LIKE 'profile:email-%' OR key LIKE 'email:%'`).run();
+    process.env = prevEnv;
+    resetEnvCache();
+  }
+});

@@ -1666,11 +1666,12 @@ export async function initSchema(): Promise<void> {
       id TEXT PRIMARY KEY,
       email TEXT NOT NULL,
       code_hash TEXT NOT NULL,
-      purpose TEXT NOT NULL CHECK (purpose IN ('verify_email', 'password_reset')),
+      purpose TEXT NOT NULL CHECK (purpose IN ('verify_email', 'password_reset', 'change_email')),
       attempts INTEGER NOT NULL DEFAULT 0,
       expires_at TEXT NOT NULL,
       used_at TEXT,
-      created_at TEXT NOT NULL
+      created_at TEXT NOT NULL,
+      user_id TEXT REFERENCES profiles(id) ON DELETE CASCADE
     );
 
     CREATE TABLE IF NOT EXISTS sessions (
@@ -1948,6 +1949,32 @@ export async function initSchema(): Promise<void> {
     await addSqliteColumn('claims', col, 'TEXT REFERENCES profiles(id) ON DELETE SET NULL');
   }
   await db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_profiles_email_lower ON profiles(lower(email))');
+
+  // Older local databases have an otp_codes table without the email-change purpose. Codes are
+  // short-lived, so the table is rebuilt in place (rows copied) rather than altered.
+  const otpDdl = await db
+    .prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'otp_codes'`)
+    .get<{ sql: string }>();
+  if (otpDdl && !String(otpDdl.sql).includes('change_email')) {
+    await db.exec(`
+      CREATE TABLE otp_codes_v2 (
+        id TEXT PRIMARY KEY,
+        email TEXT NOT NULL,
+        code_hash TEXT NOT NULL,
+        purpose TEXT NOT NULL CHECK (purpose IN ('verify_email', 'password_reset', 'change_email')),
+        attempts INTEGER NOT NULL DEFAULT 0,
+        expires_at TEXT NOT NULL,
+        used_at TEXT,
+        created_at TEXT NOT NULL,
+        user_id TEXT REFERENCES profiles(id) ON DELETE CASCADE
+      );
+      INSERT INTO otp_codes_v2 (id, email, code_hash, purpose, attempts, expires_at, used_at, created_at)
+        SELECT id, email, code_hash, purpose, attempts, expires_at, used_at, created_at FROM otp_codes;
+      DROP TABLE otp_codes;
+      ALTER TABLE otp_codes_v2 RENAME TO otp_codes;
+      CREATE INDEX IF NOT EXISTS idx_otp_email_purpose ON otp_codes(email, purpose, created_at);
+    `);
+  }
 
   await seedReferenceCatalogs();
 }

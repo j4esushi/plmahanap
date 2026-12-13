@@ -1,4 +1,5 @@
 import { LegalLinks } from '../components/LegalLinks.tsx';
+import { ChangeEmailCard } from '../components/ChangeEmailCard.tsx';
 import React, { useEffect, useRef, useState } from 'react';
 import { BadgeCheck, ChevronDown, Lock, MailCheck, Search, ShieldCheck } from 'lucide-react';
 import { apiFetch, uploadImageFile } from '../api/client.ts';
@@ -273,6 +274,9 @@ export function ProfilePage() {
                   disabled
                   className="px-3.5 py-2.5 rounded-lg bg-surface-muted border border-outline-variant text-body-md text-on-surface-muted"
                 />
+                <a href="#change-email" className="font-label text-label-sm text-primary hover:underline self-start">
+                  Change login email
+                </a>
               </label>
 
               <div className="flex flex-col gap-1.5 relative" ref={collegeWrapRef}>
@@ -355,6 +359,8 @@ export function ProfilePage() {
               </button>
             </div>
           </section>
+
+          <ChangeEmailCard user={user} onChanged={(next) => setUserDirect(next)} />
 
           {/* Verification & Public Badge */}
           <section className="bg-surface rounded-xl border border-outline-variant p-6 space-y-5">

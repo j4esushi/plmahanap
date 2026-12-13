@@ -388,10 +388,17 @@ export function shouldExposeSimulatedOtp(deliveryMode: 'smtp' | 'simulated'): bo
   return !env.isProduction && deliveryMode === 'simulated' && env.allowSimulatedOtp;
 }
 
+export type OtpPurpose = 'verify_email' | 'password_reset' | 'change_email';
+
 export async function issueOtp(
   email: string,
-  purpose: 'verify_email' | 'password_reset'
+  purpose: OtpPurpose,
+  options: { userId?: string } = {}
 ): Promise<{ code: string; expiresAt: string; deliveryMode: 'smtp' | 'simulated' }> {
+  if (purpose === 'change_email' && !options.userId) {
+    throw new Error('An email-change code must belong to an account.');
+  }
+  const userId = options.userId ?? null;
   const env = getEnv();
   if (env.isProduction && !env.smtp) {
     throw new Error('SMTP configuration (SMTP_HOST, SMTP_USER, SMTP_PASS) is required in production.');
@@ -408,12 +415,18 @@ export async function issueOtp(
     await db
       .prepare('UPDATE otp_codes SET used_at = ? WHERE email = ? AND purpose = ? AND used_at IS NULL')
       .run(nowIso, normalized, purpose);
+    if (userId) {
+      // One pending email change per account: a new request cancels codes sent to any other address.
+      await db
+        .prepare('UPDATE otp_codes SET used_at = ? WHERE user_id = ? AND purpose = ? AND used_at IS NULL')
+        .run(nowIso, userId, purpose);
+    }
 
     await db
       .prepare(
-        'INSERT INTO otp_codes (id, email, code_hash, purpose, attempts, expires_at, created_at) VALUES (?, ?, ?, ?, 0, ?, ?)'
+        'INSERT INTO otp_codes (id, email, code_hash, purpose, attempts, expires_at, created_at, user_id) VALUES (?, ?, ?, ?, 0, ?, ?, ?)'
       )
-      .run(otpId, normalized, codeHash, purpose, expiresAt, nowIso);
+      .run(otpId, normalized, codeHash, purpose, expiresAt, nowIso, userId);
   });
 
   if (env.smtp) {
@@ -430,9 +443,17 @@ export async function issueOtp(
       },
     });
     const subject =
-      purpose === 'password_reset' ? 'PLMahanap password reset code' : 'PLMahanap email verification code';
+      purpose === 'password_reset'
+        ? 'PLMahanap password reset code'
+        : purpose === 'change_email'
+          ? 'Confirm your new PLMahanap email'
+          : 'PLMahanap email verification code';
     const actionLabel =
-      purpose === 'password_reset' ? 'reset your PLMahanap password' : 'verify your email address for PLMahanap';
+      purpose === 'password_reset'
+        ? 'reset your PLMahanap password'
+        : purpose === 'change_email'
+          ? 'make this address the login email of your PLMahanap account'
+          : 'verify your email address for PLMahanap';
     try {
       await transporter.sendMail({
         from: env.smtp.from,
@@ -476,9 +497,11 @@ export async function issueOtp(
 
 export async function consumeOtp(
   email: string,
-  purpose: 'verify_email' | 'password_reset',
-  code: string
+  purpose: OtpPurpose,
+  code: string,
+  options: { userId?: string } = {}
 ): Promise<boolean> {
+  if (purpose === 'change_email' && !options.userId) return false;
   const normalized = email.trim().toLowerCase();
   const nowIso = new Date().toISOString();
 
@@ -487,10 +510,12 @@ export async function consumeOtp(
     const row = await db
       .prepare(
         `SELECT id, code_hash, attempts, expires_at FROM otp_codes
-         WHERE email = ? AND purpose = ? AND used_at IS NULL
+         WHERE email = ? AND purpose = ? AND used_at IS NULL${options.userId ? ' AND user_id = ?' : ' AND user_id IS NULL'}
          ORDER BY created_at DESC LIMIT 1${lockClause}`
       )
-      .get<{ id: string; code_hash: string; attempts: number; expires_at: string | Date }>(normalized, purpose);
+      .get<{ id: string; code_hash: string; attempts: number; expires_at: string | Date }>(
+        ...(options.userId ? [normalized, purpose, options.userId] : [normalized, purpose])
+      );
 
     if (!row) return false;
     const otpId = String(row.id);
