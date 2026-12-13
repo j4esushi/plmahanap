@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ImagePlus, Lock, MessageSquare, ShieldAlert, ShieldCheck, Unlock, X } from 'lucide-react';
 import { apiFetch, uploadImageFile } from '../api/client.ts';
-import { getBuildingByCodeOrName } from '../shared/domain.ts';
+import { getBuildingByCodeOrName, getDisplayFloor } from '../shared/domain.ts';
 import type { PublicItemDTO } from '../shared/filters.ts';
 
 interface VerifyOwnershipModalProps {
@@ -74,7 +74,7 @@ export function VerifyOwnershipModal({ open, item, onClose, onSubmitted }: Verif
               </div>
               <p className="font-body text-body-sm text-on-surface-muted">
                 {item.title} · {item.buildingLabel || getBuildingByCodeOrName(item.building).selectLabel}
-                {item.floor ? `, ${item.floor}` : ''}
+                {getDisplayFloor(item.building, item.floor) ? `, ${getDisplayFloor(item.building, item.floor)}` : ''}
               </p>
             </div>
           </div>

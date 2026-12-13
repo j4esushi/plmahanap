@@ -23,7 +23,7 @@ import { ReportFoundMatchModal } from '../components/ReportFoundMatchModal.tsx';
 import { VerifyOwnershipModal } from '../components/VerifyOwnershipModal.tsx';
 import { useAuth } from '../context/AuthContext.tsx';
 import { useRouter } from '../context/RouterContext.tsx';
-import { getBuildingByCodeOrName, getDistinctLandmark, hasExactPin } from '../shared/domain.ts';
+import { getBuildingByCodeOrName, getDistinctLandmark, hasExactPin, getDisplayFloor } from '../shared/domain.ts';
 import type { PublicItemDTO } from '../shared/filters.ts';
 
 interface ItemDetailsPageProps {
@@ -295,7 +295,9 @@ export function ItemDetailsPage({ ticketOrId }: ItemDetailsPageProps) {
                   {item.status === 'archived'
                     ? 'This listing has been archived. Claims and verification chat actions are closed.'
                     : item.status === 'returned' || item.status === 'closed'
-                      ? 'This ticket is closed. Uploaded photos are scheduled for permanent purge in 7 days.'
+                      ? item.purgePhotoAt && !Number.isNaN(Date.parse(item.purgePhotoAt))
+                        ? `This ticket is closed. Uploaded photos are scheduled for permanent purge on ${new Date(item.purgePhotoAt).toLocaleDateString('en-PH', { month: 'long', day: 'numeric', year: 'numeric' })}.`
+                        : 'This ticket is closed. Uploaded photos are permanently purged 7 days after the item is returned.'
                       : 'New claims are locked while the verified owner and finder complete the campus handover.'}
                 </p>
               </div>
@@ -353,7 +355,7 @@ export function ItemDetailsPage({ ticketOrId }: ItemDetailsPageProps) {
                 </div>
                 <span className="font-mono text-mono-sm text-primary">
                   {item.buildingLabel || getBuildingByCodeOrName(item.building).selectLabel}
-                  {item.floor ? ` • ${item.floor}` : ''}{getDistinctLandmark(item.building, item.landmark) ? ` • ${getDistinctLandmark(item.building, item.landmark)}` : ''}
+                  {getDisplayFloor(item.building, item.floor) ? ` • ${getDisplayFloor(item.building, item.floor)}` : ''}{getDistinctLandmark(item.building, item.landmark) ? ` • ${getDistinctLandmark(item.building, item.landmark)}` : ''}
                 </span>
               </div>
               <div className="relative rounded-lg border border-outline-variant bg-surface-muted overflow-hidden">
@@ -369,7 +371,7 @@ export function ItemDetailsPage({ ticketOrId }: ItemDetailsPageProps) {
                 >
                   <span className="mb-1 px-2 py-0.5 rounded bg-primary text-on-primary font-label text-label-sm whitespace-nowrap">
                     {item.buildingLabel || getBuildingByCodeOrName(item.building).selectLabel}
-                    {item.floor ? ` · ${item.floor}` : ''}
+                    {getDisplayFloor(item.building, item.floor) ? ` · ${getDisplayFloor(item.building, item.floor)}` : ''}
                   </span>
                   <span className="w-7 h-7 rounded-full bg-accent border-2 border-primary text-on-accent flex items-center justify-center">
                     <MapPin className="w-3.5 h-3.5" />
@@ -425,7 +427,7 @@ export function ItemDetailsPage({ ticketOrId }: ItemDetailsPageProps) {
                     <span className="font-label text-label-sm text-on-surface-muted block">Campus Location</span>
                     <span className="font-title text-title-md text-on-surface">
                       {item.buildingLabel || getBuildingByCodeOrName(item.building).selectLabel}
-                      {item.floor ? ` • ${item.floor}` : ''}{getDistinctLandmark(item.building, item.landmark) ? ` • ${getDistinctLandmark(item.building, item.landmark)}` : ''}
+                      {getDisplayFloor(item.building, item.floor) ? ` • ${getDisplayFloor(item.building, item.floor)}` : ''}{getDistinctLandmark(item.building, item.landmark) ? ` • ${getDistinctLandmark(item.building, item.landmark)}` : ''}
                     </span>
                   </div>
                 </div>

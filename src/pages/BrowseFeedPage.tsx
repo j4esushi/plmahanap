@@ -5,7 +5,7 @@ import { apiFetch, formatShortDate } from '../api/client.ts';
 import { PortalNavbar } from '../components/PortalNavbar.tsx';
 import { useRouter } from '../context/RouterContext.tsx';
 import { useAuth } from '../context/AuthContext.tsx';
-import { ITEM_CATEGORIES, PLM_BUILDINGS, getBuildingByCodeOrName, getDistinctLandmark } from '../shared/domain.ts';
+import { ITEM_CATEGORIES, PLM_BUILDINGS, getBuildingByCodeOrName, getDistinctLandmark, getDisplayFloor } from '../shared/domain.ts';
 import type { PublicItemDTO } from '../shared/filters.ts';
 import { formatAutoArchiveCountdown } from '../shared/masking.ts';
 
@@ -366,7 +366,7 @@ export function BrowseFeedPage() {
                       <MapPin className="w-3.5 h-3.5 shrink-0" />
                       <span>
                         {item.buildingLabel || getBuildingByCodeOrName(item.building).selectLabel}
-                        {item.floor ? ` • ${item.floor}` : ''}{getDistinctLandmark(item.building, item.landmark) ? ` • ${getDistinctLandmark(item.building, item.landmark)}` : ''}
+                        {getDisplayFloor(item.building, item.floor) ? ` • ${getDisplayFloor(item.building, item.floor)}` : ''}{getDistinctLandmark(item.building, item.landmark) ? ` • ${getDistinctLandmark(item.building, item.landmark)}` : ''}
                       </span>
                     </p>
                     <p className="font-body text-body-sm text-on-surface-muted flex items-center gap-1.5">

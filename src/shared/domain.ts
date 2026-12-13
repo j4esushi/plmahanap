@@ -453,3 +453,14 @@ export function getDistinctLandmark(building: string, landmark: string | null | 
 export function getLocationDisplayLabel(codeOrName: string): string {
   return getBuildingByCodeOrName(codeOrName).selectLabel;
 }
+
+/**
+ * The floor to show for a stored location, or null when it should be hidden: places
+ * with a single level (like UAC) never show a floor, even on older records that saved one.
+ */
+export function getDisplayFloor(buildingCode: string | null | undefined, floor: string | null | undefined): string | null {
+  if (!floor) return null;
+  const building = buildingCode ? findBuilding(buildingCode) : null;
+  if (building && !building.isMultiStory) return null;
+  return floor;
+}

@@ -3,7 +3,7 @@ import { ClockAlert, X } from 'lucide-react';
 import { apiFetch, formatDateTime, formatShortDate } from '../api/client.ts';
 import { PortalNavbar } from '../components/PortalNavbar.tsx';
 import { useRouter } from '../context/RouterContext.tsx';
-import { DESK_LOCATIONS, getBuildingByCodeOrName, getDistinctLandmark } from '../shared/domain.ts';
+import { DESK_LOCATIONS, getBuildingByCodeOrName, getDistinctLandmark, getDisplayFloor } from '../shared/domain.ts';
 import type { PublicItemDTO } from '../shared/filters.ts';
 import { isOver72HoursUnclaimed } from '../shared/masking.ts';
 
@@ -245,8 +245,8 @@ export function MyReportsPage() {
                 </button>
               </div>
             ) : (
-              <table className="w-full text-left border-collapse">
-                <thead className="bg-surface-muted border-b border-outline-variant">
+              <table className="block md:table w-full text-left border-collapse">
+                <thead className="hidden md:table-header-group bg-surface-muted border-b border-outline-variant">
                   <tr>
                     <th className="px-4 py-3.5 font-label text-label-md text-on-surface-muted">Item &amp; ID</th>
                     <th className="px-4 py-3.5 font-label text-label-md text-on-surface-muted">Type</th>
@@ -256,14 +256,14 @@ export function MyReportsPage() {
                     <th className="px-4 py-3.5 font-label text-label-md text-on-surface-muted text-right">Action</th>
                   </tr>
                 </thead>
-                <tbody id="reports-body" className="divide-y divide-outline-variant">
+                <tbody id="reports-body" className="block md:table-row-group divide-y divide-outline-variant">
                   {visibleItems.map((item) => {
                     const over72h = isOver72HoursUnclaimed(item.createdAt, item.status, item.custody, item.category);
                     const isClosedOrReturned =
                       item.status === 'returned' || item.status === 'closed' || item.status === 'archived';
                     return (
-                      <tr key={item.id} className="hover:bg-surface-muted/40">
-                        <td className="px-4 py-4">
+                      <tr key={item.id} className="block md:table-row py-2 md:py-0 hover:bg-surface-muted/40">
+                        <td className="block md:table-cell px-4 py-2 md:py-4">
                           <button
                             type="button"
                             onClick={() => navigate(`/items/${item.ticketId}`)}
@@ -281,7 +281,7 @@ export function MyReportsPage() {
                             </span>
                           )}
                         </td>
-                        <td className="px-4 py-4">
+                        <td data-label="Type" className="flex md:table-cell items-start justify-between gap-4 before:content-[attr(data-label)] before:shrink-0 before:font-label before:text-label-sm before:text-on-surface-muted md:before:content-none px-4 py-2 md:py-4">
                           {item.type === 'lost' ? (
                             <span className="px-2.5 py-1 rounded-full bg-lost-container text-on-lost-container font-label text-label-sm">
                               Lost
@@ -292,9 +292,9 @@ export function MyReportsPage() {
                             </span>
                           )}
                         </td>
-                        <td className="px-4 py-4">
+                        <td data-label="Custody & Location" className="text-right md:text-left flex md:table-cell items-start justify-between gap-4 before:content-[attr(data-label)] before:shrink-0 before:font-label before:text-label-sm before:text-on-surface-muted md:before:content-none px-4 py-2 md:py-4">
                           {item.type === 'found' ? (
-                            <>
+                            <div className="flex flex-col items-end md:items-start text-right md:text-left">
                               <span className="font-label text-label-sm text-primary block">
                                 {item.custody === 'surrendered'
                                   ? 'Surrendered to Lost & Found Desk'
@@ -307,19 +307,19 @@ export function MyReportsPage() {
                                   ? `${getDistinctLandmark(item.building, item.landmark)} (${item.buildingLabel || getBuildingByCodeOrName(item.building).selectLabel})`
                                   : item.buildingLabel || getBuildingByCodeOrName(item.building).selectLabel}
                               </span>
-                            </>
+                            </div>
                           ) : (
                             <span className="font-body text-body-md text-on-surface-muted">
                               {item.buildingLabel || getBuildingByCodeOrName(item.building).selectLabel}
-                              {item.floor ? `, ${item.floor}` : ''}{getDistinctLandmark(item.building, item.landmark) ? ` · ${getDistinctLandmark(item.building, item.landmark)}` : ''}
+                              {getDisplayFloor(item.building, item.floor) ? `, ${getDisplayFloor(item.building, item.floor)}` : ''}{getDistinctLandmark(item.building, item.landmark) ? ` · ${getDistinctLandmark(item.building, item.landmark)}` : ''}
                             </span>
                           )}
                         </td>
-                        <td className="px-4 py-4 font-body text-body-md text-on-surface-muted tabular-nums whitespace-nowrap">
+                        <td data-label="Date" className="flex md:table-cell items-start justify-between gap-4 before:content-[attr(data-label)] before:shrink-0 before:font-label before:text-label-sm before:text-on-surface-muted md:before:content-none px-4 py-2 md:py-4 font-body text-body-md text-on-surface-muted tabular-nums whitespace-nowrap">
                           {formatShortDate(item.eventAt)}
                         </td>
-                        <td className="px-4 py-4 whitespace-nowrap">{renderStatusPill(item)}</td>
-                        <td className="px-4 py-4 text-right">
+                        <td data-label="Status" className="flex md:table-cell items-start justify-between gap-4 before:content-[attr(data-label)] before:shrink-0 before:font-label before:text-label-sm before:text-on-surface-muted md:before:content-none px-4 py-2 md:py-4 whitespace-nowrap">{renderStatusPill(item)}</td>
+                        <td data-label="Action" className="flex md:table-cell items-start justify-between gap-4 before:content-[attr(data-label)] before:shrink-0 before:font-label before:text-label-sm before:text-on-surface-muted md:before:content-none px-4 py-2 md:py-4 text-right">
                           <div className="flex flex-wrap items-center justify-end gap-2">
                             {!isClosedOrReturned && item.status !== 'claim_approved' && (
                               <button

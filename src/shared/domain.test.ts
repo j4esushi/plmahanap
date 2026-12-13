@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  getDisplayFloor,
   DESK_LOCATIONS,
   PLM_COLLEGES,
   PLM_BUILDINGS,
@@ -240,4 +241,11 @@ test('enforces 4-digit Handover PIN owner-only visibility, finder validation, an
 
   const metaLost = computeHandoverCompletionMeta({ kind: 'found_match', itemPosterId: posterId, claimantUserId: claimantId, nowMs });
   assert.equal(metaLost.pickedUpByUserId, posterId);
+});
+
+test('single-level places never display a floor, even on legacy records', () => {
+  assert.equal(getDisplayFloor('UAC', 'Ground Floor'), null);
+  assert.equal(getDisplayFloor('UNIV. ACTIVITY CENTER (UAC)', 'Ground Floor'), null);
+  assert.equal(getDisplayFloor('PLM_FACADE', '2nd Floor'), '2nd Floor');
+  assert.equal(getDisplayFloor('UAC', null), null);
 });

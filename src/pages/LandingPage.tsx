@@ -24,7 +24,7 @@ import { apiFetch, formatShortDate } from '../api/client.ts';
 import { PublicNavbar } from '../components/PortalNavbar.tsx';
 import { useAuth } from '../context/AuthContext.tsx';
 import { useRouter } from '../context/RouterContext.tsx';
-import { PLM_BUILDINGS, getBuildingByCodeOrName, getDistinctLandmark } from '../shared/domain.ts';
+import { PLM_BUILDINGS, getBuildingByCodeOrName, getDistinctLandmark, getDisplayFloor } from '../shared/domain.ts';
 import type { PublicItemDTO } from '../shared/filters.ts';
 
 const CATEGORY_CARDS = [
@@ -337,7 +337,7 @@ export function LandingPage() {
                       <MapPin className="w-3.5 h-3.5 shrink-0" />
                       <span>
                         {item.buildingLabel || getBuildingByCodeOrName(item.building).selectLabel}
-                        {item.floor ? `, ${item.floor}` : ''}{getDistinctLandmark(item.building, item.landmark) ? ` · ${getDistinctLandmark(item.building, item.landmark)}` : ''}
+                        {getDisplayFloor(item.building, item.floor) ? `, ${getDisplayFloor(item.building, item.floor)}` : ''}{getDistinctLandmark(item.building, item.landmark) ? ` · ${getDistinctLandmark(item.building, item.landmark)}` : ''}
                       </span>
                     </p>
                     {item.photoBlurredForViewer ? (

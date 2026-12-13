@@ -28,6 +28,8 @@ export function RegisterPage() {
   const [collegeMenuOpen, setCollegeMenuOpen] = useState(false);
   const [email, setEmail] = useState(initialDraft?.email ?? '');
   const [password, setPassword] = useState(() => getDraftPassword());
+  const [confirmPassword, setConfirmPassword] = useState(() => getDraftPassword());
+  const [confirmTouched, setConfirmTouched] = useState(false);
   const [showPass, setShowPass] = useState(false);
   const [agreed, setAgreed] = useState(initialDraft?.agreed ?? false);
   const [passwordTouched, setPasswordTouched] = useState(false);
@@ -85,6 +87,11 @@ export function RegisterPage() {
     if (passwordIssues.length) {
       setPasswordTouched(true);
       setError(`Your password still needs: ${passwordIssues.join(', ').toLowerCase()}.`);
+      return;
+    }
+    if (confirmPassword !== password) {
+      setConfirmTouched(true);
+      setError('Passwords do not match. Please re-type the same password in both fields.');
       return;
     }
     if (!agreed) {
@@ -210,6 +217,8 @@ export function RegisterPage() {
                       setSelectedCollege('');
                       setEmail('');
                       setPassword('');
+                      setConfirmPassword('');
+                      setConfirmTouched(false);
                       setAgreed(false);
                       setPasswordTouched(false);
                     }}
@@ -362,6 +371,46 @@ export function RegisterPage() {
                   </button>
                 </div>
                 {(passwordTouched || password) && <PasswordChecklist id="register-password-rules" password={password} />}
+              </label>
+
+              <label className="flex flex-col gap-1.5">
+                <span className="font-label text-label-md text-on-surface">Confirm password</span>
+                <div className="relative flex items-center">
+                  <span aria-hidden="true" className="absolute left-3.5 text-on-surface-muted pointer-events-none">
+                    <Lock className="w-4 h-4" />
+                  </span>
+                  <input
+                    id="register-confirm-password"
+                    type={showPass ? 'text' : 'password'}
+                    required
+                    maxLength={128}
+                    autoComplete="new-password"
+                    aria-invalid={confirmTouched && confirmPassword !== password}
+                    aria-describedby="register-confirm-hint"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    onBlur={() => setConfirmTouched(true)}
+                    placeholder="Re-type your password"
+                    className="w-full pl-10 pr-10 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface placeholder:text-on-surface-muted focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPass((v) => !v)}
+                    aria-label="Toggle confirm password visibility"
+                    className="absolute right-3 text-on-surface-muted hover:text-on-surface"
+                  >
+                    {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+                {(confirmTouched || confirmPassword.length >= password.length) && confirmPassword && (
+                  <span
+                    id="register-confirm-hint"
+                    role="status"
+                    className={`font-body text-body-sm ${confirmPassword === password ? 'text-found' : 'text-lost'}`}
+                  >
+                    {confirmPassword === password ? 'Passwords match.' : 'Passwords do not match.'}
+                  </span>
+                )}
               </label>
 
               <label className="flex items-start gap-2.5 p-3 rounded-lg bg-surface-muted border border-outline-variant cursor-pointer">
