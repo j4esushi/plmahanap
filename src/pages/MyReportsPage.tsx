@@ -3,7 +3,7 @@ import { ClockAlert, X } from 'lucide-react';
 import { apiFetch, formatDateTime, formatShortDate } from '../api/client.ts';
 import { PortalNavbar } from '../components/PortalNavbar.tsx';
 import { useRouter } from '../context/RouterContext.tsx';
-import { DESK_LOCATIONS, getBuildingByCodeOrName } from '../shared/domain.ts';
+import { DESK_LOCATIONS, getBuildingByCodeOrName, getDistinctLandmark } from '../shared/domain.ts';
 import type { PublicItemDTO } from '../shared/filters.ts';
 import { isOver72HoursUnclaimed } from '../shared/masking.ts';
 
@@ -141,7 +141,7 @@ export function MyReportsPage() {
     if (item.status === 'claim_approved') {
       return (
         <span className="status-pill px-2.5 py-1 rounded-full bg-found-container text-on-found-container font-label text-label-sm">
-          Claim Approved
+          Approved · Awaiting Item Turnover
         </span>
       );
     }
@@ -271,7 +271,9 @@ export function MyReportsPage() {
                           >
                             {item.title}
                           </button>
-                          <span className="font-mono text-mono-sm text-on-surface-muted">{item.ticketId}</span>
+                          <span className="font-mono text-mono-sm text-on-surface-muted">
+                            {item.ticketId} · {item.categoryLabel ?? item.category}
+                          </span>
                           {over72h && (
                             <span className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded bg-accent-container text-on-accent-container font-label text-label-sm">
                               <ClockAlert className="w-3 h-3 shrink-0" aria-hidden="true" />
@@ -301,13 +303,15 @@ export function MyReportsPage() {
                                   : 'With Finder'}
                               </span>
                               <span className="font-body text-body-sm text-on-surface-muted">
-                                {item.landmark} ({item.buildingLabel || getBuildingByCodeOrName(item.building).selectLabel})
+                                {getDistinctLandmark(item.building, item.landmark)
+                                  ? `${getDistinctLandmark(item.building, item.landmark)} (${item.buildingLabel || getBuildingByCodeOrName(item.building).selectLabel})`
+                                  : item.buildingLabel || getBuildingByCodeOrName(item.building).selectLabel}
                               </span>
                             </>
                           ) : (
                             <span className="font-body text-body-md text-on-surface-muted">
                               {item.buildingLabel || getBuildingByCodeOrName(item.building).selectLabel}
-                              {item.floor ? `, ${item.floor}` : ''} · {item.landmark}
+                              {item.floor ? `, ${item.floor}` : ''}{getDistinctLandmark(item.building, item.landmark) ? ` · ${getDistinctLandmark(item.building, item.landmark)}` : ''}
                             </span>
                           )}
                         </td>

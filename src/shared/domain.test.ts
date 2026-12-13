@@ -7,7 +7,8 @@ import {
   getBuildingByCodeOrName,
 } from './domain.ts';
 import {
-  isValidPlmEmail,
+  isValidEmail,
+  normalizeEmail,
   maskPrintedIdName,
   formatAutoArchiveCountdown,
   isOver72HoursUnclaimed,
@@ -16,6 +17,7 @@ import {
   generateListingReportCode,
   generateChatFlagCode,
 } from './masking.ts';
+import { describePasswordIssues, getPasswordIssues } from './password.ts';
 import {
   filterItems,
   computePlatformAnalytics,
@@ -69,12 +71,33 @@ function makeItem(overrides: Partial<PublicItemDTO> = {}): PublicItemDTO {
   };
 }
 
-test('validates exclusive @plm.edu.ph institutional emails', () => {
-  assert.equal(isValidPlmEmail('mcsantos2023@plm.edu.ph'), true);
-  assert.equal(isValidPlmEmail('MCSANTOS@PLM.EDU.PH '), true);
-  assert.equal(isValidPlmEmail('student@gmail.com'), false);
-  assert.equal(isValidPlmEmail('fake@plm.edu.ph.evil.com'), false);
-  assert.equal(isValidPlmEmail('no-at-sign'), false);
+test('accepts any valid email provider and rejects malformed addresses', () => {
+  for (const ok of [
+    'mcsantos2023@plm.edu.ph',
+    'MCSANTOS@PLM.EDU.PH ',
+    'juan@gmail.com',
+    'maria@yahoo.com',
+    'user@outlook.com',
+    'user@hotmail.com',
+    'first.last+tag@school.edu.ph',
+  ]) {
+    assert.equal(isValidEmail(ok), true, ok);
+  }
+  for (const bad of ['no-at-sign', 'a@b', '@gmail.com', 'juan@', 'juan@@gmail.com', 'ju an@gmail.com', '.juan@gmail.com', 'juan..x@gmail.com', `${'a'.repeat(65)}@gmail.com`]) {
+    assert.equal(isValidEmail(bad), false, bad);
+  }
+  assert.equal(normalizeEmail('  Juan@Gmail.COM '), 'juan@gmail.com');
+});
+
+test('password policy needs length, an uppercase letter, a number and a symbol', () => {
+  assert.deepEqual(getPasswordIssues('Abcdef1!'), []);
+  assert.equal(describePasswordIssues('Abcdef1!'), null);
+  assert.deepEqual(getPasswordIssues('abcdefgh').length, 3);
+  assert.match(String(describePasswordIssues('abcdefg1!')), /uppercase/);
+  assert.match(String(describePasswordIssues('Abcdefgh!')), /number/);
+  assert.match(String(describePasswordIssues('Abcdefgh1')), /special character/);
+  assert.match(String(describePasswordIssues('Ab1!')), /8 characters/);
+  assert.match(String(describePasswordIssues(`A1!${'a'.repeat(130)}`)), /at most 128/);
 });
 
 test('auto-masks printed names on found IDs into initials + college acronym', () => {

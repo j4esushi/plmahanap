@@ -353,11 +353,11 @@ export async function attachUser(req: AuthedRequest, _res: Response, next: NextF
 
 export function requireAuth(req: AuthedRequest, res: Response, next: NextFunction): void {
   if (!req.user) {
-    res.status(401).json({ error: 'Sign in with a verified @plm.edu.ph account to continue.' });
+    res.status(401).json({ error: 'Sign in with a verified PLMahanap account to continue.' });
     return;
   }
   if (!req.user.isVerified) {
-    res.status(403).json({ error: 'Please verify your 6-digit @plm.edu.ph OTP code first.' });
+    res.status(403).json({ error: 'Please verify your email address with the 6-digit code first.' });
     return;
   }
   if (req.user.isSuspended) {
@@ -430,24 +430,35 @@ export async function issueOtp(
       },
     });
     const subject =
-      purpose === 'password_reset'
-        ? 'PLMahanap Password Reset Code'
-        : 'PLMahanap @plm.edu.ph Verification Code';
+      purpose === 'password_reset' ? 'PLMahanap password reset code' : 'PLMahanap email verification code';
     const actionLabel =
-      purpose === 'password_reset' ? 'reset your PLMahanap password' : 'verify your @plm.edu.ph account';
+      purpose === 'password_reset' ? 'reset your PLMahanap password' : 'verify your email address for PLMahanap';
     try {
       await transporter.sendMail({
         from: env.smtp.from,
         to: normalized,
         subject,
-        text: `Your 6-digit code to ${actionLabel} is ${code}. It expires in 10 minutes.`,
-        html: `<p>Your 6-digit code to ${actionLabel} is:</p><p style="font-size:24px;font-weight:700;letter-spacing:4px;">${code}</p><p>This code expires in 10 minutes.</p>`,
+        text: `Your 6-digit code to ${actionLabel} is ${code}. It expires in 10 minutes.\n\nIf you did not request this, you can ignore this email.\n\n— PLMahanap`,
+        html: `<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#1b1b1f;max-width:560px">
+<p style="font-size:17px;font-weight:700;margin:0 0 8px">PLMahanap</p>
+<p style="margin:0 0 8px">Your 6-digit code to ${actionLabel} is:</p>
+<p style="font-size:26px;font-weight:700;letter-spacing:6px;margin:0 0 12px;color:#0B192C">${code}</p>
+<p style="margin:0 0 16px">This code expires in 10 minutes.</p>
+<p style="font-size:12px;color:#6b6b73;margin:0">If you did not request this, you can ignore this email. Never share this code with anyone.</p>
+</div>`,
       });
     } catch (err) {
       await db.prepare('UPDATE otp_codes SET used_at = ? WHERE id = ?').run(new Date().toISOString(), otpId);
       const errCode = err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : 'SMTP_ERROR';
       console.error(`SMTP OTP delivery failed (${errCode}):`, err instanceof Error ? err.message : 'Send failure');
-      throw new EmailDeliveryError('Unable to send verification email via SMTP right now. Please try again shortly.');
+      if (errCode === 'EAUTH') {
+        // Gmail refused the sign-in (wrong or revoked App Password). An alert email would fail the
+        // same way, so leave an unmistakable log line instead; never log credentials.
+        console.error(
+          '[smtp-auth-failed] Gmail rejected the SMTP login for the sender account. Create a new App Password and update SMTP_PASS.'
+        );
+      }
+      throw new EmailDeliveryError('We could not send the email right now. Please try again in a few minutes.');
     }
     return {
       code,

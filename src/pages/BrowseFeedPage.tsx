@@ -4,7 +4,8 @@ import { ArrowRight, Calendar, EyeOff, MapPin, PlusCircle, Search, SearchX } fro
 import { apiFetch, formatShortDate } from '../api/client.ts';
 import { PortalNavbar } from '../components/PortalNavbar.tsx';
 import { useRouter } from '../context/RouterContext.tsx';
-import { ITEM_CATEGORIES, PLM_BUILDINGS, getBuildingByCodeOrName } from '../shared/domain.ts';
+import { useAuth } from '../context/AuthContext.tsx';
+import { ITEM_CATEGORIES, PLM_BUILDINGS, getBuildingByCodeOrName, getDistinctLandmark } from '../shared/domain.ts';
 import type { PublicItemDTO } from '../shared/filters.ts';
 import { formatAutoArchiveCountdown } from '../shared/masking.ts';
 
@@ -18,6 +19,7 @@ interface ItemsPage {
 
 export function BrowseFeedPage() {
   const { navigate, getParam } = useRouter();
+  const { user } = useAuth();
 
   const [items, setItems] = useState<PublicItemDTO[]>([]);
   const [matchCount, setMatchCount] = useState(0);
@@ -115,7 +117,7 @@ export function BrowseFeedPage() {
       return { text: 'Returned', cls: 'bg-returned-container text-on-returned-container' };
     }
     if (item.status === 'claim_approved') {
-      return { text: 'Claim Approved', cls: 'bg-accent-container text-on-accent-container' };
+      return { text: 'Approved · Awaiting Turnover', cls: 'bg-accent-container text-on-accent-container' };
     }
     if (item.status === 'verification_pending') {
       return { text: 'Verification Pending', cls: 'bg-review-container text-on-review-container' };
@@ -300,8 +302,11 @@ export function BrowseFeedPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 items-stretch">
             {filtered.map((item) => {
               const badge = getStatusBadge(item);
-              const ctaText =
-                item.type === 'lost'
+              const isOwnPost = Boolean(user && item.userId === user.id);
+              // The person who reported a lost item can never report finding it themselves.
+              const ctaText = isOwnPost
+                ? 'View My Report'
+                : item.type === 'lost'
                   ? 'I Found This'
                   : item.custody === 'surrendered'
                     ? 'Pickup / Details'
@@ -347,7 +352,7 @@ export function BrowseFeedPage() {
                   <div className="p-4 flex flex-col gap-1.5 flex-1">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-label text-label-sm text-on-surface-muted uppercase tracking-wider">
-                        {item.category}
+                        {item.categoryLabel ?? item.category}
                       </span>
                       <span className="font-mono text-mono-sm text-on-surface-muted">
                         {formatAutoArchiveCountdown(item.autoArchivesAt)}
@@ -361,7 +366,7 @@ export function BrowseFeedPage() {
                       <MapPin className="w-3.5 h-3.5 shrink-0" />
                       <span>
                         {item.buildingLabel || getBuildingByCodeOrName(item.building).selectLabel}
-                        {item.floor ? ` • ${item.floor}` : ''} • {item.landmark}
+                        {item.floor ? ` • ${item.floor}` : ''}{getDistinctLandmark(item.building, item.landmark) ? ` • ${getDistinctLandmark(item.building, item.landmark)}` : ''}
                       </span>
                     </p>
                     <p className="font-body text-body-sm text-on-surface-muted flex items-center gap-1.5">

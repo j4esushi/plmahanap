@@ -23,7 +23,7 @@ import { ReportFoundMatchModal } from '../components/ReportFoundMatchModal.tsx';
 import { VerifyOwnershipModal } from '../components/VerifyOwnershipModal.tsx';
 import { useAuth } from '../context/AuthContext.tsx';
 import { useRouter } from '../context/RouterContext.tsx';
-import { getBuildingByCodeOrName } from '../shared/domain.ts';
+import { getBuildingByCodeOrName, getDistinctLandmark } from '../shared/domain.ts';
 import type { PublicItemDTO } from '../shared/filters.ts';
 
 interface ItemDetailsPageProps {
@@ -203,7 +203,7 @@ export function ItemDetailsPage({ ticketOrId }: ItemDetailsPageProps) {
       return {
         cls: 'bg-accent-container text-on-accent-container',
         dot: 'bg-accent',
-        text: 'Claim Approved · Meetup Scheduled',
+        text: 'Approved · Awaiting Item Turnover',
       };
     }
     if (item.status === 'verification_pending') {
@@ -289,7 +289,7 @@ export function ItemDetailsPage({ ticketOrId }: ItemDetailsPageProps) {
                     ? 'Archived Listing'
                     : item.status === 'returned' || item.status === 'closed'
                       ? 'Returned to Owner'
-                      : 'Claim Approved • Meetup Scheduled'}
+                      : 'Approved · Awaiting Item Turnover'}
                 </p>
                 <p className="font-body text-body-sm text-on-surface-muted">
                   {item.status === 'archived'
@@ -331,9 +331,9 @@ export function ItemDetailsPage({ ticketOrId }: ItemDetailsPageProps) {
                   {item.photoBlurredForViewer
                     ? user?.isVerified
                       ? 'Privacy Masked · Protected for owner & moderators'
-                      : 'Privacy Masked · Sign in with @plm.edu.ph to unblur'
+                      : 'Privacy Masked · Sign in with a verified account to unblur'
                     : user
-                      ? 'Full Photo · Signed in as @plm.edu.ph'
+                      ? 'Full Photo · Signed in with a verified account'
                       : 'Public Campus Report'}
                 </span>
               </div>
@@ -353,7 +353,7 @@ export function ItemDetailsPage({ ticketOrId }: ItemDetailsPageProps) {
                 </div>
                 <span className="font-mono text-mono-sm text-primary">
                   {item.buildingLabel || getBuildingByCodeOrName(item.building).selectLabel}
-                  {item.floor ? ` • ${item.floor}` : ''} • {item.landmark}
+                  {item.floor ? ` • ${item.floor}` : ''}{getDistinctLandmark(item.building, item.landmark) ? ` • ${getDistinctLandmark(item.building, item.landmark)}` : ''}
                 </span>
               </div>
               <div className="relative rounded-lg border border-outline-variant bg-surface-muted overflow-hidden">
@@ -394,7 +394,7 @@ export function ItemDetailsPage({ ticketOrId }: ItemDetailsPageProps) {
                   )}
                 </div>
                 <span className="px-3 py-1 rounded-full bg-surface-muted text-on-surface-muted font-label text-label-sm">
-                  {item.category}
+                  {item.categoryLabel ?? item.category}
                 </span>
               </div>
 
@@ -419,7 +419,7 @@ export function ItemDetailsPage({ ticketOrId }: ItemDetailsPageProps) {
                     <span className="font-label text-label-sm text-on-surface-muted block">Campus Location</span>
                     <span className="font-title text-title-md text-on-surface">
                       {item.buildingLabel || getBuildingByCodeOrName(item.building).selectLabel}
-                      {item.floor ? ` • ${item.floor}` : ''} • {item.landmark}
+                      {item.floor ? ` • ${item.floor}` : ''}{getDistinctLandmark(item.building, item.landmark) ? ` • ${getDistinctLandmark(item.building, item.landmark)}` : ''}
                     </span>
                   </div>
                 </div>
@@ -482,7 +482,7 @@ export function ItemDetailsPage({ ticketOrId }: ItemDetailsPageProps) {
                         ? 'Archived Listing • Claim & Chat Actions Disabled'
                         : item.status === 'returned' || item.status === 'closed'
                           ? 'Item Returned • Claim & Chat Actions Disabled'
-                          : 'Claim Approved • Meetup Scheduled'}
+                          : 'Approved · Awaiting Item Turnover'}
                     </span>
                   </button>
                   {(item.pickedUpByLabel || item.purgePhotoAt) && (
@@ -723,11 +723,11 @@ export function ItemDetailsPage({ ticketOrId }: ItemDetailsPageProps) {
                   </div>
                   <div className="p-4 space-y-1">
                     <span className="font-label text-label-sm text-on-surface-muted uppercase tracking-wider">
-                      {sim.category}
+                      {sim.categoryLabel ?? sim.category}
                     </span>
                     <h3 className="font-title text-title-md text-on-surface truncate">{sim.title}</h3>
                     <p className="font-body text-body-sm text-on-surface-muted truncate">
-                      {sim.buildingLabel || getBuildingByCodeOrName(sim.building).selectLabel} • {sim.landmark}
+                      {sim.buildingLabel || getBuildingByCodeOrName(sim.building).selectLabel}{getDistinctLandmark(sim.building, sim.landmark) ? ` • ${getDistinctLandmark(sim.building, sim.landmark)}` : ''}
                     </p>
                   </div>
                 </a>

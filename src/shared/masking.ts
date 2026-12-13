@@ -1,11 +1,21 @@
-export const PLM_EMAIL_REGEX = /^[^\s@]+@plm\.edu\.ph$/i;
+/**
+ * Registration accepts any real email address (Gmail, Yahoo, Outlook, PLM and others);
+ * ownership is proven by the 6-digit code sent to it. Addresses are stored lowercased.
+ */
+export const EMAIL_MAX_LENGTH = 254;
+export const EMAIL_REGEX =
+  /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*\.[A-Za-z]{2,24}$/;
 
-export function isValidPlmEmail(email: string): boolean {
-  return PLM_EMAIL_REGEX.test(email.trim());
+export function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase();
 }
 
-export function normalizePlmEmail(email: string): string {
-  return email.trim().toLowerCase();
+export function isValidEmail(email: string): boolean {
+  const clean = normalizeEmail(email);
+  if (!clean || clean.length > EMAIL_MAX_LENGTH) return false;
+  const local = clean.split('@')[0] ?? '';
+  if (local.length > 64 || local.startsWith('.') || local.endsWith('.') || local.includes('..')) return false;
+  return EMAIL_REGEX.test(clean);
 }
 
 export function maskPrintedIdName(fullName: string, collegeCode = 'CISTM'): string {

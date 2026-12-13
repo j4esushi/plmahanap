@@ -35,6 +35,22 @@ interface ModerationReportDTO {
   createdAt: string;
 }
 
+interface PendingClaimDTO {
+  id: string;
+  claimCode: string;
+  ticketId: string;
+  itemTitle: string;
+  itemCategoryLabel: string;
+  securityQuestion: string | null;
+  securityAnswer: string | null;
+  custody: string | null;
+  claimantHandle: string;
+  finderHandle: string;
+  finderVerifiedAt: string | null;
+  canDecide: boolean;
+  createdAt: string;
+}
+
 interface AdminUserDTO {
   id: string;
   fullName: string;
@@ -57,6 +73,7 @@ export function AdminDashboardPage() {
   const [reports, setReports] = useState<ModerationReportDTO[]>([]);
   const [dropOffLogs, setDropOffLogs] = useState<PublicItemDTO[]>([]);
   const [users, setUsers] = useState<AdminUserDTO[]>([]);
+  const [pendingClaims, setPendingClaims] = useState<PendingClaimDTO[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -73,11 +90,13 @@ export function AdminDashboardPage() {
       const res = await apiFetch<{
         analytics: PlatformAnalytics;
         moderationReports: ModerationReportDTO[];
+        pendingClaims?: PendingClaimDTO[];
         dropOffLogs: PublicItemDTO[];
         users: AdminUserDTO[];
       }>('/api/admin/overview');
       setAnalytics(res.analytics);
       setReports(res.moderationReports || []);
+      setPendingClaims(res.pendingClaims || []);
       setDropOffLogs(res.dropOffLogs || []);
       setUsers(res.users || []);
     } catch (err) {
@@ -122,6 +141,28 @@ export function AdminDashboardPage() {
       await loadAdminOverview();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not complete moderation action.');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleClaimDecision = async (claim: PendingClaimDTO, decision: 'approve' | 'decline') => {
+    if (
+      decision === 'decline' &&
+      !window.confirm(`Reject claim ${claim.claimCode} for ${claim.ticketId}? The claimant will be notified.`)
+    ) {
+      return;
+    }
+    setBusyAction(`claim-${claim.id}-${decision}`);
+    setError(null);
+    try {
+      await apiFetch(`/api/claims/${claim.id}/decision`, {
+        method: 'POST',
+        body: JSON.stringify({ decision }),
+      });
+      await loadAdminOverview();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not update the claim.');
     } finally {
       setBusyAction(null);
     }
@@ -476,7 +517,7 @@ export function AdminDashboardPage() {
                 <article className="bg-surface rounded-xl border border-outline-variant p-4 flex flex-col justify-between">
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <p className="font-body text-body-sm text-on-surface-muted">Verified @plm.edu.ph</p>
+                      <p className="font-body text-body-sm text-on-surface-muted">Verified emails</p>
                       <p className="font-headline text-headline-md text-on-surface tabular-nums mt-0.5">
                         {analytics.verifiedUsersCount.toLocaleString()}
                       </p>
@@ -489,6 +530,81 @@ export function AdminDashboardPage() {
                     Student community accounts
                   </div>
                 </article>
+              </section>
+
+              {/* Ownership claims on found posts: final approval by a moderator who is not part of the claim */}
+              <section id="pending-claims" className="bg-surface rounded-xl border border-outline-variant p-6 space-y-4">
+                <div>
+                  <h2 className="font-headline text-headline-sm text-on-surface">
+                    Claims Awaiting Approval ({pendingClaims.length})
+                  </h2>
+                  <p className="font-body text-body-sm text-on-surface-muted">
+                    Ownership claims on found items. The finder verifies the answer; a moderator gives final approval.
+                    The item is marked Returned only after the Handover PIN is confirmed at turnover.
+                  </p>
+                </div>
+                {pendingClaims.length === 0 ? (
+                  <p className="font-body text-body-md text-on-surface-muted">No ownership claims are waiting.</p>
+                ) : (
+                  <ul className="divide-y divide-outline-variant">
+                    {pendingClaims.map((c) => (
+                      <li key={c.id} className="py-4 flex flex-col lg:flex-row lg:items-start justify-between gap-3">
+                        <div className="space-y-1 min-w-0">
+                          <p className="font-title text-title-md text-on-surface">
+                            {c.claimCode} · {c.itemTitle}{' '}
+                            <span className="font-mono text-mono-sm text-on-surface-muted">
+                              ({c.ticketId} · {c.itemCategoryLabel})
+                            </span>
+                          </p>
+                          <p className="font-body text-body-sm text-on-surface-muted">
+                            Claimant {c.claimantHandle} · Finder {c.finderHandle}
+                          </p>
+                          {c.securityQuestion && (
+                            <p className="font-body text-body-sm text-on-surface">
+                              <strong>Question:</strong> {c.securityQuestion}
+                            </p>
+                          )}
+                          <p className="font-body text-body-sm text-on-surface">
+                            <strong>Answer:</strong> {c.securityAnswer || '—'}
+                          </p>
+                          <span
+                            className={`inline-block px-2.5 py-0.5 rounded-full font-label text-label-sm ${
+                              c.finderVerifiedAt
+                                ? 'bg-found-container text-on-found-container'
+                                : 'bg-review-container text-on-review-container'
+                            }`}
+                          >
+                            {c.finderVerifiedAt ? 'Finder verified the answer' : 'Awaiting finder verification'}
+                          </span>
+                        </div>
+                        {c.canDecide ? (
+                          <div className="flex flex-wrap gap-2 shrink-0">
+                            <button
+                              type="button"
+                              disabled={busyAction !== null}
+                              onClick={() => void handleClaimDecision(c, 'approve')}
+                              className="px-3 py-1.5 rounded bg-primary text-on-primary font-label text-label-sm hover:bg-primary-hover disabled:opacity-60"
+                            >
+                              Approve
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busyAction !== null}
+                              onClick={() => void handleClaimDecision(c, 'decline')}
+                              className="px-3 py-1.5 rounded border border-outline-variant bg-surface text-lost font-label text-label-sm hover:bg-surface-muted disabled:opacity-60"
+                            >
+                              Reject
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="font-body text-body-sm text-on-surface-muted shrink-0">
+                            You are part of this claim, so another moderator must decide it.
+                          </span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </section>
 
               {/* Moderation & Flagged Evidence */}
@@ -690,7 +806,7 @@ export function AdminDashboardPage() {
                         Active users &amp; recoveries by college
                       </h2>
                       <p className="font-body text-body-sm text-on-surface-muted">
-                        Verified @plm.edu.ph members and completed item returns across all 14 PLM colleges.
+                        Verified members and completed item returns across all 14 PLM colleges.
                       </p>
                     </div>
                     <span className="font-mono text-mono-sm text-primary self-start sm:self-center">
@@ -806,15 +922,15 @@ export function AdminDashboardPage() {
                 </div>
               </section>
 
-              {/* User Accounts & @plm.edu.ph Verification / Ban Controls */}
+              {/* User Accounts, Email Verification & Ban Controls */}
               <section id="users-mgmt" className="bg-surface rounded-xl border border-outline-variant overflow-hidden">
                 <div className="p-6 border-b border-outline-variant flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
                     <h2 className="font-headline text-headline-sm text-on-surface">
-                      User accounts &amp; @plm.edu.ph verification
+                      User accounts &amp; email verification
                     </h2>
                     <p className="font-body text-body-sm text-on-surface-muted">
-                      {analytics.verifiedUsersCount.toLocaleString()} verified @plm.edu.ph accounts · Only platform
+                      {analytics.verifiedUsersCount.toLocaleString()} verified accounts · Only platform
                       moderators can view student emails or suspend accounts. No student numbers are stored.
                     </p>
                   </div>
@@ -825,7 +941,7 @@ export function AdminDashboardPage() {
                       <tr>
                         <th className="px-5 py-3 font-label text-label-md text-on-surface-muted">Public Nickname</th>
                         <th className="px-5 py-3 font-label text-label-md text-on-surface-muted">
-                          PLM Email (Admin Only)
+                          Email (Admin Only)
                         </th>
                         <th className="px-5 py-3 font-label text-label-md text-on-surface-muted">Verification</th>
                         <th className="px-5 py-3 font-label text-label-md text-on-surface-muted text-right">

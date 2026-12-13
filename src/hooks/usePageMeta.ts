@@ -44,9 +44,9 @@ export function resolvePageMeta(pathname: string): PageMeta {
       title: 'Browse Lost & Found Items',
       description: 'Search lost and found items reported across the PLM campus — by category, building, and status.',
     };
-  if (pathname === '/login') return { title: 'Sign In', description: 'Sign in to PLMahanap with your @plm.edu.ph account.' };
+  if (pathname === '/login') return { title: 'Sign In', description: 'Sign in to PLMahanap with your verified email address.' };
   if (pathname === '/register')
-    return { title: 'Create an Account', description: 'Join PLMahanap with your verified @plm.edu.ph student email.' };
+    return { title: 'Create an Account', description: 'Join PLMahanap with any email address you can verify.' };
   if (pathname === '/verify-email') return { title: 'Verify Your Email', noIndex: true };
   if (pathname === '/privacy')
     return { title: 'Privacy Policy', description: 'How PLMahanap collects, uses, keeps and protects your personal information.' };

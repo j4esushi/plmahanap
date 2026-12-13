@@ -15,6 +15,7 @@ import {
   ITEM_CATEGORIES,
   PLM_BUILDINGS,
   getBuildingByCodeOrName,
+  getCategoryDisplayLabel,
 } from '../src/shared/domain.ts';
 import type { PublicItemDTO } from '../src/shared/filters.ts';
 
@@ -1611,6 +1612,15 @@ export async function initSchema(): Promise<void> {
     if (!check003?.tbl && fs.existsSync(mig003)) {
       await db.exec(fs.readFileSync(mig003, 'utf8'));
     }
+    // Later migrations are idempotent and record themselves; apply any this database lacks.
+    const applied = new Set(
+      (await db.prepare('SELECT version FROM schema_migrations').all<{ version: string }>()).map((r) => String(r.version))
+    );
+    for (const file of fs.readdirSync(migrationsDir).filter((f) => /^\d{3}_.+\.sql$/.test(f)).sort()) {
+      const version = file.replace(/\.sql$/, '');
+      if (Number(file.slice(0, 3)) <= 3 || applied.has(version)) continue;
+      await db.exec(fs.readFileSync(path.resolve(migrationsDir, file), 'utf8'));
+    }
     await seedReferenceCatalogs();
     return;
   }
@@ -1702,6 +1712,7 @@ export async function initSchema(): Promise<void> {
       status TEXT NOT NULL CHECK (status IN ('unclaimed', 'missing', 'verification_pending', 'claim_approved', 'returned', 'closed', 'archived')),
       title TEXT NOT NULL,
       category TEXT NOT NULL REFERENCES categories(name) ON UPDATE CASCADE,
+      category_other TEXT,
       building TEXT NOT NULL REFERENCES campus_locations(id) ON UPDATE CASCADE,
       floor TEXT,
       landmark TEXT NOT NULL,
@@ -1747,6 +1758,13 @@ export async function initSchema(): Promise<void> {
       handover_pin_hash TEXT,
       handover_pin_encrypted TEXT,
       pin_attempts INTEGER NOT NULL DEFAULT 0,
+      finder_verified_at TEXT,
+      finder_verified_by_user_id TEXT REFERENCES profiles(id) ON DELETE SET NULL,
+      approved_at TEXT,
+      approved_by_user_id TEXT REFERENCES profiles(id) ON DELETE SET NULL,
+      rejected_at TEXT,
+      rejected_by_user_id TEXT REFERENCES profiles(id) ON DELETE SET NULL,
+      returned_at TEXT,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );
@@ -1917,6 +1935,20 @@ export async function initSchema(): Promise<void> {
       WHERE target_type = 'chat' AND status = 'open' AND conversation_id IS NOT NULL;
   `);
 
+  // Local databases created before these columns existed get them added in place.
+  const addSqliteColumn = async (table: string, column: string, ddl: string) => {
+    const cols = await db.prepare(`PRAGMA table_info(${table})`).all<{ name: string }>();
+    if (!cols.some((c) => c.name === column)) await db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${ddl}`);
+  };
+  await addSqliteColumn('items', 'category_other', 'TEXT');
+  for (const col of ['finder_verified_at', 'approved_at', 'rejected_at', 'returned_at']) {
+    await addSqliteColumn('claims', col, 'TEXT');
+  }
+  for (const col of ['finder_verified_by_user_id', 'approved_by_user_id', 'rejected_by_user_id']) {
+    await addSqliteColumn('claims', col, 'TEXT REFERENCES profiles(id) ON DELETE SET NULL');
+  }
+  await db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_profiles_email_lower ON profiles(lower(email))');
+
   await seedReferenceCatalogs();
 }
 
@@ -1928,6 +1960,7 @@ export async function seedReferenceCatalogs(): Promise<void> {
     'Wallets & Bags': 'wallets-bags',
     'Books & Notes': 'books-notes',
     Accessories: 'accessories',
+    Other: 'other',
   };
 
   for (let i = 0; i < ITEM_CATEGORIES.length; i += 1) {
@@ -2062,6 +2095,7 @@ export interface JoinedItemRow {
   status: PublicItemDTO['status'];
   title: string;
   category: string;
+  category_other?: string | null;
   building: string;
   floor: string | null;
   landmark: string;
@@ -2129,6 +2163,8 @@ export function sanitizeItemForViewer(row: JoinedItemRow, viewer: ViewerContext 
     status: row.status,
     title: String(row.title),
     category: String(row.category),
+    categoryOther: row.category_other ? String(row.category_other) : null,
+    categoryLabel: getCategoryDisplayLabel(String(row.category), row.category_other ? String(row.category_other) : null),
     building: bld.code,
     buildingLabel: bld.selectLabel,
     floor: row.floor ? String(row.floor) : null,

@@ -95,9 +95,11 @@ WHERE table_schema = 'public' AND grantee IN ('anon', 'authenticated') AND privi
 
 ## 2. SMTP (OTP email delivery) 🔐
 
-Production requires real SMTP: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` and `SMTP_FROM`. Use a transactional provider (e.g. Resend, Postmark, Brevo, SES, Gmail Workspace SMTP relay) and **verify the sender domain** (SPF/DKIM). Otherwise codes sent to `@plm.edu.ph` inboxes may be rejected or land in spam. Port 465 uses implicit TLS and port 587 uses STARTTLS.
+Production requires real SMTP: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` and `SMTP_FROM`. Use a transactional provider (e.g. Resend, Postmark, Brevo, SES, Gmail Workspace SMTP relay) and **verify the sender domain** (SPF/DKIM). Otherwise codes may be rejected or land in spam at Gmail, Yahoo, Outlook/Hotmail or PLM inboxes. Outlook/Hotmail addresses are supported as *recipients*; the app does not send through Outlook. Port 465 uses implicit TLS and port 587 uses STARTTLS.
 
 The live site sends through the project Gmail account **plmahanap@gmail.com** (`SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=465`, `SMTP_USER=plmahanap@gmail.com`, `SMTP_FROM=PLMahanap <plmahanap@gmail.com>`, `SMTP_PASS` = a Google App Password for that account, stored as a Sensitive variable). Every email (verification and password-reset codes, notifications, feedback and error alerts) uses these same settings. With Gmail, `SMTP_FROM` must match `SMTP_USER`, or the server refuses to start. To change the sender: create an App Password on the new account, update `SMTP_PASS` first, then `SMTP_USER` and `SMTP_FROM`, and redeploy.
+
+If Gmail rejects the login (revoked App Password, 2-Step Verification turned off), the user sees "We could not send the email right now. Please try again in a few minutes.", the unused code is invalidated, and the Vercel function log shows a line starting with `[smtp-auth-failed]`. Codes and passwords are never written to responses or logs in production. Fix it by creating a new App Password and updating `SMTP_PASS`.
 
 ---
 
@@ -163,7 +165,7 @@ curl -s $BASE/robots.txt; curl -s $BASE/sitemap.xml
 If `/api/*` returns `{"error":"Configuration error: ..."}`, the message names exactly which variable is missing or invalid. Fix it in Vercel and redeploy. If it says `Production schema verification failed`, run the migrations (section 1.3).
 
 Then, in the browser:
-1. Register with a real `@plm.edu.ph` address and confirm the OTP email arrives.
+1. Register with a real email address (any provider) and confirm the OTP email arrives. The password must have 8+ characters with an uppercase letter, a number and a special character.
 2. Report a found item with a photo taken on a phone. It is compressed automatically, so large photos are fine.
 3. Sign in with a second account, claim the item, chat, approve the claim, and complete the handover with the PIN.
 4. Check the Vercel dashboard → Cron Jobs to confirm the maintenance job is listed.
@@ -173,7 +175,7 @@ Moderators are regular accounts with an elevated role. The **first** one must be
 
 ```sql
 UPDATE public.profiles SET role = 'moderator', updated_at = NOW()
-WHERE email = 'firstname.lastname@plm.edu.ph';
+WHERE lower(email) = lower('member@example.com');
 ```
 
 After that, moderators add or remove other moderators in **Moderator Console → User accounts → Make moderator / Remove moderator**. Nobody can change their own role, and the last moderator cannot delete their account.
@@ -195,7 +197,7 @@ After that, moderators add or remove other moderators in **Moderator Console →
 - **Uptime:** `.github/workflows/uptime.yml` checks `/api/health?deep=1` (API + database) every 2 hours. On failure it opens a GitHub issue labelled `uptime` assigned to the repo owner (GitHub emails you), and closes it on recovery. It uses about 360 Actions minutes a month on a private repo.
 - **Feedback:** the homepage "Help Us Improve!" form saves every submission to the `feedback` table and emails `ALERT_EMAIL` (Reply-To is the sender when they leave an email; at most 100 emails a day). Moderators see, mark reviewed/resolved, reply to and delete entries in **Moderator Console → Feedback**. Limits: 5 submissions per IP per hour, 10 per signed-in user per day, plus a hidden spam trap. Entries older than one year are deleted by the daily cron.
 - **Error alerts:** unexpected API errors (HTTP 500) email `ALERT_EMAIL`, at most once per 30 minutes for the same endpoint and error.
-- **Email alerts to users:** claims, claim decisions, chat messages (at most one email per 30 minutes per person), possible matches, withdrawn/archived listings and role changes are emailed when the user's profile has *PLM Email & In-App Alerts* selected and the matching toggle on. Each user gets at most 40 alert emails a day. Gmail allows about 500 sent emails a day per account; use a transactional provider (Brevo, Resend, SES) if you outgrow that.
+- **Email alerts to users:** claims, claim decisions, chat messages (at most one email per 30 minutes per person), possible matches, withdrawn/archived listings and role changes are emailed when the user's profile has *Email & In-App Alerts* selected and the matching toggle on. Each user gets at most 40 alert emails a day. Gmail allows about 500 sent emails a day per account; use a transactional provider (Brevo, Resend, SES) if you outgrow that.
 - **Rotating `SESSION_SECRET`** signs everyone out and makes pending handover PINs undecryptable. Rotate only when needed.
 - **Logs:** Vercel → Project → Logs. API errors are logged by message only, without request bodies.
 - **Rate limits** (login, registration, OTP, uploads, reports) are stored in Postgres, so they hold across serverless instances.

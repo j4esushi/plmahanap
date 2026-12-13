@@ -99,7 +99,7 @@ export function PrivacyPolicyPage() {
       <Section heading="2. What we collect">
         <ul className="list-disc pl-5 space-y-1">
           <li>
-            <strong className="text-on-surface">Account details:</strong> full name, public nickname, @plm.edu.ph email
+            <strong className="text-on-surface">Account details:</strong> full name, public nickname, email
             address, college, profile photo (optional), and your password, which we store only as a one-way hash.
           </li>
           <li>
@@ -226,7 +226,7 @@ export function TermsPage() {
 
       <Section heading="1. Who can use PLMahanap">
         <p>
-          Anyone can browse public listings. To post, claim or chat you need a verified @plm.edu.ph email address. Keep
+          Anyone can browse public listings. To post, claim or chat you need an account with a verified email address. Keep
           your password private; you are responsible for activity on your account.
         </p>
       </Section>

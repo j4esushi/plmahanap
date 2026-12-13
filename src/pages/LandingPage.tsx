@@ -24,7 +24,7 @@ import { apiFetch, formatShortDate } from '../api/client.ts';
 import { PublicNavbar } from '../components/PortalNavbar.tsx';
 import { useAuth } from '../context/AuthContext.tsx';
 import { useRouter } from '../context/RouterContext.tsx';
-import { PLM_BUILDINGS, getBuildingByCodeOrName } from '../shared/domain.ts';
+import { PLM_BUILDINGS, getBuildingByCodeOrName, getDistinctLandmark } from '../shared/domain.ts';
 import type { PublicItemDTO } from '../shared/filters.ts';
 
 const CATEGORY_CARDS = [
@@ -330,14 +330,14 @@ export function LandingPage() {
 
                   <div className="p-4 flex flex-col gap-2 flex-1">
                     <span className="font-label text-label-sm text-on-surface-muted uppercase tracking-wider">
-                      {item.category}
+                      {item.categoryLabel ?? item.category}
                     </span>
                     <h3 className="font-title text-title-md text-on-surface">{item.title}</h3>
                     <p className="font-body text-body-sm text-on-surface-muted flex items-center gap-1.5">
                       <MapPin className="w-3.5 h-3.5 shrink-0" />
                       <span>
                         {item.buildingLabel || getBuildingByCodeOrName(item.building).selectLabel}
-                        {item.floor ? `, ${item.floor}` : ''} · {item.landmark}
+                        {item.floor ? `, ${item.floor}` : ''}{getDistinctLandmark(item.building, item.landmark) ? ` · ${getDistinctLandmark(item.building, item.landmark)}` : ''}
                       </span>
                     </p>
                     {item.photoBlurredForViewer ? (
@@ -346,7 +346,7 @@ export function LandingPage() {
                         <span>
                           {user?.isVerified
                             ? 'Privacy Masked · Protected for owner & moderators'
-                            : 'Sign in with @plm.edu.ph to unblur'}
+                            : 'Sign in with a verified account to unblur'}
                         </span>
                       </p>
                     ) : item.hasSecurityQuestion ? (

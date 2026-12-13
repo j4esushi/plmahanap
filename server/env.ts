@@ -210,7 +210,7 @@ export function validateEnvironment(envSource: NodeJS.ProcessEnv = process.env):
     };
   }
 
-  // 2. SMTP Email Validation (Nodemailer 6-digit @plm.edu.ph OTP)
+  // 2. SMTP Email Validation (Nodemailer: verification codes and notifications)
   const smtpPort = Number(smtpPortRaw);
   if (!Number.isInteger(smtpPort) || smtpPort < 1 || smtpPort > 65535) {
     errors.push('SMTP_PORT must be a valid TCP port (1–65535).');

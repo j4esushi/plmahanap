@@ -288,7 +288,7 @@ test('withdraw, moderator archive/restore, roles, paging, email alerts and accou
     await new Promise<void>((resolve) => server.close(() => resolve()));
     for (const id of userIds) await db.prepare('DELETE FROM profiles WHERE id = ?').run(id);
     for (const email of emails) await db.prepare('DELETE FROM otp_codes WHERE email = ?').run(email);
-    await db.prepare(`DELETE FROM rate_limits WHERE key LIKE '%10.88.%' OR key LIKE 'email:%'`).run();
+    await db.prepare(`DELETE FROM rate_limits WHERE key LIKE '%10.88.%' OR key LIKE 'auth:register:%' OR key LIKE 'email:%'`).run();
     process.env = prevEnv;
     resetEnvCache();
   }
@@ -442,7 +442,295 @@ test('homepage feedback is validated, rate limited, stored, emailed and managed 
     await db.prepare('DELETE FROM feedback WHERE subject LIKE ?').run(`%${subjectTag}%`);
     for (const id of userIds) await db.prepare('DELETE FROM profiles WHERE id = ?').run(id);
     for (const email of emails) await db.prepare('DELETE FROM otp_codes WHERE email = ?').run(email);
-    await db.prepare(`DELETE FROM rate_limits WHERE key LIKE '%10.89.%' OR key LIKE 'email:%' OR key LIKE 'feedback:%'`).run();
+    await db.prepare(`DELETE FROM rate_limits WHERE key LIKE '%10.89.%' OR key LIKE 'auth:register:%' OR key LIKE 'email:%' OR key LIKE 'feedback:%'`).run();
+    process.env = prevEnv;
+    resetEnvCache();
+  }
+});
+
+test('open registration, Other category, validated locations and the lost-item match workflow', async () => {
+  const sharp = (await import('sharp')).default;
+  const prevEnv = { ...process.env };
+  process.env = { ...prevEnv, NODE_ENV: 'development', SMTP_HOST: '', SMTP_USER: '', SMTP_PASS: '', ALLOW_SIMULATED_OTP: 'true' };
+  resetEnvCache();
+  const app = await getApiExpressApp();
+  const server = http.createServer(app);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const addr = server.address();
+  assert.ok(addr && typeof addr === 'object');
+  const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+  // Without TRUST_PROXY every test request comes from 127.0.0.1, so start from a clean sign-up limit.
+  await db.prepare(`DELETE FROM rate_limits WHERE key LIKE 'auth:register:%'`).run();
+  const suffix = crypto.randomUUID().slice(0, 8);
+  const password = 'PlmFeatureTest!2026';
+  const userIds: string[] = [];
+  const emails: string[] = [];
+  let ipSeq = 1;
+
+  const register = async (email: string, nick: string) => {
+    emails.push(email.toLowerCase());
+    const client = makeClient(baseUrl, `10.87.${ipSeq++}.${Math.floor(Math.random() * 200) + 1}`);
+    const reg = await client.request('POST', '/api/auth/register', {
+      fullName: `${nick} Tester`,
+      nickname: `${nick}_${suffix}`.slice(0, 20),
+      email,
+      college: 'CISTM',
+      password,
+    });
+    assert.equal(reg.status, 201, reg.text);
+    const ver = await client.request('POST', '/api/auth/verify-otp', {
+      email: email.toLowerCase(),
+      code: String(reg.json?.devOtp),
+    });
+    assert.equal(ver.status, 200, ver.text);
+    const id = String((ver.json?.user as { id: string } | undefined)?.id);
+    userIds.push(id);
+    return { client, id };
+  };
+
+  try {
+    // Any provider is accepted (Gmail, Outlook/Hotmail, Yahoo, PLM), and emails are stored lowercase.
+    const owner = await register(`Owner.${suffix}@Gmail.com`, 'owner');
+    const finder = await register(`finder.${suffix}@outlook.com`, 'finder');
+    const other = await register(`other.${suffix}@yahoo.com`, 'other');
+    const stored = await db.prepare('SELECT email FROM profiles WHERE id = ?').get<{ email: string }>(owner.id);
+    assert.equal(stored?.email, `owner.${suffix}@gmail.com`);
+
+    // Duplicate emails are rejected regardless of letter case.
+    const dupClient = makeClient(baseUrl, `10.87.${ipSeq++}.7`);
+    const dup = await dupClient.request('POST', '/api/auth/register', {
+      fullName: 'Dup Tester',
+      nickname: `dup_${suffix}`,
+      email: `OWNER.${suffix}@GMAIL.COM`,
+      college: 'CISTM',
+      password,
+    });
+    assert.equal(dup.status, 409, dup.text);
+
+    // Malformed addresses and weak passwords are rejected by the server, not just the form.
+    const bad = await dupClient.request('POST', '/api/auth/register', {
+      fullName: 'Bad Tester',
+      nickname: `bad_${suffix}`,
+      email: 'not-an-email@',
+      college: 'CISTM',
+      password,
+    });
+    assert.equal(bad.status, 400, bad.text);
+    for (const weak of ['alllowercase1!', 'NoNumbers!!', 'NoSymbols123', 'Sh0rt!']) {
+      const r = await dupClient.request('POST', '/api/auth/register', {
+        fullName: 'Weak Tester',
+        nickname: `weak_${suffix}`,
+        email: `weak.${suffix}@gmail.com`,
+        college: 'CISTM',
+        password: weak,
+      });
+      assert.equal(r.status, 400, `${weak}: ${r.text}`);
+    }
+    emails.push(`weak.${suffix}@gmail.com`);
+
+    // Two sign-ups for the same address at the same moment never create two accounts. A second sign-up for a
+    // still-unverified address updates that pending registration (that is how "edit details" works), and an
+    // INSERT that loses the race hits the lower(email) unique index and gets 409.
+    await db.prepare(`DELETE FROM rate_limits WHERE key LIKE 'auth:register:%'`).run();
+    const raceEmail = `race.${suffix}@hotmail.com`;
+    emails.push(raceEmail);
+    const raceResults = await Promise.all(
+      [raceEmail, raceEmail.toUpperCase()].map((email, i) =>
+        makeClient(baseUrl, `10.87.200.${i + 1}`).request('POST', '/api/auth/register', {
+          fullName: 'Race Tester',
+          nickname: `race${i}_${suffix}`,
+          email,
+          college: 'CISTM',
+          password,
+        })
+      )
+    );
+    assert.ok(
+      raceResults.every((r) => r.status === 201 || r.status === 409),
+      raceResults.map((r) => r.text).join(' | ')
+    );
+    assert.ok(raceResults.some((r) => r.status === 201));
+    const raceRows = await db
+      .prepare('SELECT id FROM profiles WHERE lower(email) = ?')
+      .all<{ id: string }>(raceEmail);
+    assert.equal(raceRows.length, 1);
+    userIds.push(String(raceRows[0]!.id));
+    await db.prepare(`DELETE FROM rate_limits WHERE key LIKE 'auth:register:%'`).run();
+
+    const baseLost = {
+      type: 'lost',
+      title: `Steel Bottle ${suffix}`,
+      eventAt: new Date(Date.now() - 3600_000).toISOString(),
+      description: 'Silver steel bottle with a dent near the cap.',
+      distinguishingDetails: 'Initials scratched under the cap.',
+    };
+
+    // "Other" requires a specific category, and it is stored and shown.
+    const missingOther = await owner.client.request('POST', '/api/items', { ...baseLost, category: 'Other', building: 'UAC' });
+    assert.equal(missingOther.status, 400, missingOther.text);
+
+    // Locations must come from the list; floors must exist for that place.
+    const unknownPlace = await owner.client.request('POST', '/api/items', {
+      ...baseLost,
+      category: 'Other',
+      categoryOther: 'Water Bottle',
+      building: '2nd Floor UAC',
+    });
+    assert.equal(unknownPlace.status, 400, unknownPlace.text);
+    const badFloor = await owner.client.request('POST', '/api/items', {
+      ...baseLost,
+      category: 'Other',
+      categoryOther: 'Water Bottle',
+      building: 'UAC',
+      floor: '2nd Floor',
+    });
+    assert.equal(badFloor.status, 400, badFloor.text);
+
+    // A pin outside the chosen building snaps to that building's own pin (UAC, not the field).
+    const created = await owner.client.request('POST', '/api/items', {
+      ...baseLost,
+      category: 'Other',
+      categoryOther: '  Water   Bottle ',
+      building: 'UAC',
+      pinX: 56,
+      pinY: 51,
+    });
+    assert.equal(created.status, 201, created.text);
+    const lost = created.json?.item as {
+      id: string;
+      ticketId: string;
+      categoryOther: string;
+      categoryLabel: string;
+      floor: string | null;
+      pinX: number;
+      pinY: number;
+    };
+    assert.equal(lost.categoryOther, 'Water Bottle');
+    assert.equal(lost.categoryLabel, 'Water Bottle');
+    assert.equal(lost.floor, null);
+    assert.deepEqual([lost.pinX, lost.pinY], [33, 77]);
+
+    // Choosing a non-Other category clears the custom text.
+    const switched = await owner.client.request('PATCH', `/api/items/${lost.id}`, { category: 'Tumblers', categoryOther: 'ignored' });
+    assert.equal(switched.status, 200, switched.text);
+    assert.equal(((switched.json?.item ?? {}) as { categoryOther?: string | null }).categoryOther ?? null, null);
+    const switchedBack = await owner.client.request('PATCH', `/api/items/${lost.id}`, { category: 'Other', categoryOther: 'Water Bottle' });
+    assert.equal(switchedBack.status, 200, switchedBack.text);
+    const search = await other.client.request('GET', `/api/items?q=${encodeURIComponent('water bottle')}&type=lost`);
+    assert.ok(((search.json?.items ?? []) as Array<{ id: string }>).some((i) => i.id === lost.id), 'custom category is searchable');
+
+    // The reporter cannot say "I Found This" on their own lost item.
+    const ownMatch = await owner.client.request('POST', `/api/items/${lost.id}/found-match`, {});
+    assert.equal(ownMatch.status, 403, ownMatch.text);
+
+    // A finder reports it with their own photo.
+    const png = await sharp({ create: { width: 24, height: 24, channels: 3, background: { r: 200, g: 40, b: 40 } } })
+      .png()
+      .toBuffer();
+    const up = await finder.client.request('POST', '/api/uploads', { dataUrl: `data:image/png;base64,${png.toString('base64')}` });
+    // Against a Postgres test database the Supabase Storage fixture is unreachable, so uploads fail there;
+    // fall back to a bundled public asset, which the API also accepts as a photo reference.
+    const usingStorage = up.status === 201;
+    if (!usingStorage) assert.ok(process.env.SUPABASE_DATABASE_URL, up.text);
+    const proofUrl = usingStorage ? String(up.json?.url) : '/assets/images/hydro-flask.jpg';
+    const match = await finder.client.request('POST', `/api/items/${lost.id}/found-match`, {
+      proofPhotoUrl: proofUrl,
+      custody: 'with_finder',
+      note: 'Found it at the UAC benches.',
+    });
+    assert.equal(match.status, 201, match.text);
+    const claimId = String(match.json?.claimId);
+
+    // The finder (claimant) and outsiders cannot decide; the owner approves.
+    const finderSelf = await finder.client.request('POST', `/api/claims/${claimId}/decision`, { decision: 'approve' });
+    assert.equal(finderSelf.status, 403, finderSelf.text);
+    const outsider = await other.client.request('POST', `/api/claims/${claimId}/decision`, { decision: 'approve' });
+    assert.equal(outsider.status, 403, outsider.text);
+
+    // The owner's thread shows the report photo and the finder's photo as separate fields.
+    const threads = await owner.client.request('GET', '/api/threads');
+    const thread = ((threads.json?.threads ?? []) as Array<{
+      claimId: string;
+      itemPhotoUrl: string | null;
+      proofPhotoUrl: string | null;
+      canApproveClaim: boolean;
+      itemCategoryLabel: string;
+    }>).find((t) => t.claimId === claimId);
+    assert.ok(thread);
+    assert.equal(thread.itemPhotoUrl, null, 'the lost report had no photo, so none is shown for it');
+    assert.equal(thread.proofPhotoUrl, proofUrl);
+    assert.equal(thread.canApproveClaim, true);
+    assert.equal(thread.itemCategoryLabel, 'Water Bottle');
+
+    const approve = await owner.client.request('POST', `/api/claims/${claimId}/decision`, { decision: 'approve' });
+    assert.equal(approve.status, 200, approve.text);
+    const row = await db
+      .prepare('SELECT status, approved_by_user_id, returned_at FROM claims WHERE id = ?')
+      .get<{ status: string; approved_by_user_id: string; returned_at: string | null }>(claimId);
+    assert.equal(row?.status, 'approved');
+    assert.equal(row?.approved_by_user_id, owner.id);
+    assert.equal(row?.returned_at, null);
+    const itemAfter = await db.prepare('SELECT status FROM items WHERE id = ?').get<{ status: string }>(lost.id);
+    assert.equal(itemAfter?.status, 'claim_approved');
+
+    // FOUND post: the finder verifies, then a moderator who is not part of the claim approves.
+    const foundPost = await other.client.request('POST', '/api/items', {
+      type: 'found',
+      title: `Black Umbrella ${suffix}`,
+      category: 'Other',
+      categoryOther: 'Umbrella',
+      building: 'GV',
+      floor: '3rd Floor',
+      eventAt: new Date(Date.now() - 3600_000).toISOString(),
+      description: 'Black folding umbrella left in a classroom.',
+      custody: 'with_finder',
+      securityQuestion: 'What is printed on the strap?',
+    });
+    assert.equal(foundPost.status, 201, foundPost.text);
+    const found = foundPost.json?.item as { id: string; floor: string | null };
+    assert.equal(found.floor, '3rd Floor');
+    const ownClaim = await other.client.request('POST', `/api/items/${found.id}/claim`, {
+      securityAnswer: 'x',
+      checklistMarksOwn: true,
+      checklistVerifiedEmail: true,
+      checklistTruthful: true,
+    });
+    assert.ok(ownClaim.status >= 400, 'the finder cannot claim their own found item');
+    const claim = await owner.client.request('POST', `/api/items/${found.id}/claim`, {
+      securityAnswer: 'A small PLM logo',
+      checklistMarksOwn: true,
+      checklistVerifiedEmail: true,
+      checklistTruthful: true,
+    });
+    assert.equal(claim.status, 201, claim.text);
+    const ownershipId = String(claim.json?.claimId);
+    const finderApprove = await other.client.request('POST', `/api/claims/${ownershipId}/decision`, { decision: 'approve' });
+    assert.equal(finderApprove.status, 403, finderApprove.text);
+    const verify = await other.client.request('POST', `/api/claims/${ownershipId}/decision`, { decision: 'verify' });
+    assert.equal(verify.status, 200, verify.text);
+    await db.prepare(`UPDATE profiles SET role = 'moderator' WHERE id = ?`).run(finder.id);
+    const overview = await finder.client.request('GET', '/api/admin/overview');
+    assert.equal(overview.status, 200, overview.text);
+    const pending = ((overview.json?.pendingClaims ?? []) as Array<{ id: string; canDecide: boolean; itemCategoryLabel: string }>).find(
+      (c) => c.id === ownershipId
+    );
+    assert.ok(pending?.canDecide);
+    assert.equal(pending?.itemCategoryLabel, 'Umbrella');
+    const modApprove = await finder.client.request('POST', `/api/claims/${ownershipId}/decision`, { decision: 'approve' });
+    assert.equal(modApprove.status, 200, modApprove.text);
+    const ownershipRow = await db
+      .prepare('SELECT status, finder_verified_by_user_id, approved_by_user_id FROM claims WHERE id = ?')
+      .get<{ status: string; finder_verified_by_user_id: string; approved_by_user_id: string }>(ownershipId);
+    assert.equal(ownershipRow?.status, 'approved');
+    assert.equal(ownershipRow?.finder_verified_by_user_id, other.id);
+    assert.equal(ownershipRow?.approved_by_user_id, finder.id);
+  } finally {
+    await flushPendingEmails();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    for (const id of userIds) await db.prepare('DELETE FROM profiles WHERE id = ?').run(id);
+    for (const email of emails) await db.prepare('DELETE FROM otp_codes WHERE email = ?').run(email);
+    await db.prepare(`DELETE FROM rate_limits WHERE key LIKE '%10.87.%' OR key LIKE 'auth:register:%' OR key LIKE 'email:%'`).run();
     process.env = prevEnv;
     resetEnvCache();
   }

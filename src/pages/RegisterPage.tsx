@@ -1,23 +1,45 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, BadgeCheck, ChevronDown, Eye, EyeOff, Lock, Mail, Search, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, BadgeCheck, ChevronDown, Eye, EyeOff, Lock, Mail, PencilLine, Search, ShieldCheck } from 'lucide-react';
 import { apiFetch } from '../api/client.ts';
 import { useAuth } from '../context/AuthContext.tsx';
 import { useRouter } from '../context/RouterContext.tsx';
 import { PLM_COLLEGES } from '../shared/domain.ts';
+import { isValidEmail } from '../shared/masking.ts';
+import { getPasswordIssues } from '../shared/password.ts';
+import { PasswordChecklist } from '../components/PasswordChecklist.tsx';
+import {
+  clearRegistrationDraft,
+  getDraftPassword,
+  loadRegistrationDraft,
+  saveRegistrationDraft,
+  setDraftPassword,
+} from '../context/registrationDraft.ts';
 
 export function RegisterPage() {
   const { navigate } = useRouter();
   const { setPendingOtpContext } = useAuth();
 
-  const [fullName, setFullName] = useState('');
-  const [nickname, setNickname] = useState('');
-  const [collegeQuery, setCollegeQuery] = useState('');
-  const [selectedCollege, setSelectedCollege] = useState('');
+  // Restore anything typed earlier (e.g. after "Edit Registration" on the verification screen).
+  const [initialDraft] = useState(() => loadRegistrationDraft());
+  const [fullName, setFullName] = useState(initialDraft?.fullName ?? '');
+  const [nickname, setNickname] = useState(initialDraft?.nickname ?? '');
+  const [collegeQuery, setCollegeQuery] = useState(initialDraft?.collegeQuery ?? '');
+  const [selectedCollege, setSelectedCollege] = useState(initialDraft?.collegeCode ?? '');
   const [collegeMenuOpen, setCollegeMenuOpen] = useState(false);
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [email, setEmail] = useState(initialDraft?.email ?? '');
+  const [password, setPassword] = useState(() => getDraftPassword());
   const [showPass, setShowPass] = useState(false);
-  const [agreed, setAgreed] = useState(false);
+  const [agreed, setAgreed] = useState(initialDraft?.agreed ?? false);
+  const [passwordTouched, setPasswordTouched] = useState(false);
+  const isEditing = Boolean(initialDraft && (initialDraft.email || initialDraft.fullName));
+
+  useEffect(() => {
+    saveRegistrationDraft({ fullName, nickname, collegeCode: selectedCollege, collegeQuery, email, agreed });
+  }, [fullName, nickname, selectedCollege, collegeQuery, email, agreed]);
+
+  useEffect(() => {
+    setDraftPassword(password);
+  }, [password]);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -53,6 +75,16 @@ export function RegisterPage() {
       '';
     if (!matchedCollege) {
       setError('Please choose your PLM college from the list.');
+      return;
+    }
+    if (!isValidEmail(email)) {
+      setError('Please enter a valid email address (for example, name@gmail.com).');
+      return;
+    }
+    const passwordIssues = getPasswordIssues(password);
+    if (passwordIssues.length) {
+      setPasswordTouched(true);
+      setError(`Your password still needs: ${passwordIssues.join(', ').toLowerCase()}.`);
       return;
     }
     if (!agreed) {
@@ -111,8 +143,8 @@ export function RegisterPage() {
             A Campus That Cares, A Community That Shares.
           </h1>
           <p className="font-body text-body-lg opacity-90 text-pretty">
-            Create your verified student account with your @plm.edu.ph email to post lost or found items, unblur
-            sensitive photos, and message finders directly.
+            Create your PLMahanap account with any email address you use (Gmail, Yahoo, Outlook, PLM and others) to
+            post lost or found items, unblur sensitive photos, and message finders directly.
           </p>
         </div>
 
@@ -154,13 +186,39 @@ export function RegisterPage() {
               <div className="mb-2">
                 <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-found-container text-on-found-container font-label text-label-sm mb-2">
                   <BadgeCheck className="w-3.5 h-3.5" />
-                  <span>Exclusive @plm.edu.ph Verification</span>
+                  <span>Email Verification Required</span>
                 </div>
-                <h2 className="font-headline text-headline-md text-on-surface">Create student account</h2>
+                <h2 className="font-headline text-headline-md text-on-surface">Create your account</h2>
                 <p className="font-body text-body-md text-on-surface-muted">
-                  Register with your PLM student details. You can use a nickname publicly.
+                  Register with your details and any email address you can access. You can use a nickname publicly.
                 </p>
               </div>
+
+              {isEditing && (
+                <div className="rounded-lg border border-outline-variant bg-primary-container/50 px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-2 font-body text-body-sm text-on-primary-container">
+                    <PencilLine className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    Your details are filled in. Change what you need, then submit again for a new code.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearRegistrationDraft();
+                      setFullName('');
+                      setNickname('');
+                      setCollegeQuery('');
+                      setSelectedCollege('');
+                      setEmail('');
+                      setPassword('');
+                      setAgreed(false);
+                      setPasswordTouched(false);
+                    }}
+                    className="font-label text-label-md text-primary hover:underline self-start sm:self-auto"
+                  >
+                    Start over
+                  </button>
+                </div>
+              )}
 
               {error && (
                 <div className="rounded-lg border border-lost/30 bg-lost-container px-3.5 py-2.5 text-body-sm text-on-lost-container font-medium">
@@ -252,7 +310,7 @@ export function RegisterPage() {
               </div>
 
               <label className="flex flex-col gap-1.5">
-                <span className="font-label text-label-md text-on-surface">PLM Institutional Email</span>
+                <span className="font-label text-label-md text-on-surface">Email Address</span>
                 <div className="relative flex items-center">
                   <span aria-hidden="true" className="absolute left-3.5 text-on-surface-muted pointer-events-none">
                     <Mail className="w-4 h-4" />
@@ -260,14 +318,16 @@ export function RegisterPage() {
                   <input
                     type="email"
                     required
+                    autoComplete="email"
+                    maxLength={254}
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="mcsantos2023@plm.edu.ph"
+                    placeholder="you@gmail.com"
                     className="w-full pl-10 pr-3.5 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface placeholder:text-on-surface-muted focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none"
                   />
                 </div>
                 <span className="font-body text-body-sm text-on-surface-muted">
-                  Only you and platform moderators can view your PLM email.
+                  We&rsquo;ll send a 6-digit code to confirm it&rsquo;s yours. Only you and moderators can see it.
                 </span>
               </label>
 
@@ -281,9 +341,15 @@ export function RegisterPage() {
                     type={showPass ? 'text' : 'password'}
                     required
                     minLength={8}
+                    maxLength={128}
+                    autoComplete="new-password"
+                    aria-describedby="register-password-rules"
                     value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Minimum 8 characters"
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      setPasswordTouched(true);
+                    }}
+                    placeholder="Create a strong password"
                     className="w-full pl-10 pr-10 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface placeholder:text-on-surface-muted focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none"
                   />
                   <button
@@ -295,6 +361,7 @@ export function RegisterPage() {
                     {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
+                {(passwordTouched || password) && <PasswordChecklist id="register-password-rules" password={password} />}
               </label>
 
               <label className="flex items-start gap-2.5 p-3 rounded-lg bg-surface-muted border border-outline-variant cursor-pointer">
@@ -327,7 +394,7 @@ export function RegisterPage() {
                 className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded bg-primary text-on-primary hover:bg-primary-hover transition-colors duration-state-change disabled:opacity-60"
               >
                 <span className="font-label text-label-lg">
-                  {submitting ? 'Creating Account...' : 'Create Student Account'}
+                  {submitting ? 'Creating Account...' : isEditing ? 'Save Changes & Send Code' : 'Create Account'}
                 </span>
               </button>
 

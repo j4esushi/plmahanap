@@ -3,6 +3,7 @@ import { apiFetch, formatShortDate } from '../api/client.ts';
 import { PortalNavbar } from '../components/PortalNavbar.tsx';
 import { useRouter } from '../context/RouterContext.tsx';
 import { ITEM_PLACEHOLDER_IMAGE_URL, getBuildingByCodeOrName } from '../shared/domain.ts';
+import { getClaimStatusLabel } from '../shared/claimStatus.ts';
 
 interface ClaimRecord {
   id: string;
@@ -10,6 +11,7 @@ interface ClaimRecord {
   itemId: string;
   ticketId: string;
   itemTitle: string;
+  itemCategoryLabel?: string;
   itemBuilding: string;
   itemLandmark: string;
   itemPhotoUrl: string | null;
@@ -18,6 +20,7 @@ interface ClaimRecord {
   posterCollege: string;
   kind: string;
   status: string;
+  finderVerifiedAt?: string | null;
   custody: string | null;
   deskLocation: string | null;
   handoverPin: string | null;
@@ -157,23 +160,31 @@ export function MyClaimsPage() {
                             <div className="flex-1 space-y-2 min-w-0">
                               <div className="flex flex-wrap items-start justify-between gap-1.5 sm:gap-2">
                                 <div className="min-w-0 max-w-full">
-                                  <span className="font-mono text-mono-sm text-on-surface-muted whitespace-nowrap">{c.ticketId}</span>
+                                  <span className="font-mono text-mono-sm text-on-surface-muted whitespace-nowrap">
+                                    {c.ticketId}
+                                    {c.itemCategoryLabel ? ` · ${c.itemCategoryLabel}` : ''}
+                                  </span>
                                   <h3 className="font-title text-title-md text-on-surface truncate">{c.itemTitle}</h3>
                                 </div>
                                   {approved ? (
                                     <span className="px-2.5 py-1 rounded-full bg-found-container text-on-found-container font-label text-label-sm shrink-0">
-                                      Approved{c.handoverPin ? ` • PIN: ${c.handoverPin}` : ''}
+                                      Approved · Awaiting Item Turnover{c.handoverPin ? ` • PIN: ${c.handoverPin}` : ''}
                                     </span>
                                   ) : (
                                     <span className="px-2.5 py-1 rounded-full bg-review-container text-on-review-container font-label text-label-sm shrink-0">
-                                      Verification Pending
+                                      {getClaimStatusLabel({
+                                        status: c.status,
+                                        itemStatus: c.itemStatus,
+                                        kind: c.kind,
+                                        finderVerifiedAt: c.finderVerifiedAt,
+                                      })}
                                     </span>
                                   )}
                                 </div>
                                 <p className="font-body text-body-sm text-on-surface-muted">
                                   {approved
-                                    ? 'Meetup scheduled · Share this Handover PIN with the finder only at meetup'
-                                    : `Awaiting finder verification · ${getBuildingByCodeOrName(c.itemBuilding).selectLabel}`}
+                                    ? 'Awaiting item turnover · Share this Handover PIN with the finder only when you receive your item'
+                                    : `${c.finderVerifiedAt ? 'Finder verified your answer · awaiting moderator approval' : 'Awaiting finder verification'} · ${getBuildingByCodeOrName(c.itemBuilding).selectLabel}`}
                                 </p>
                                 {approved && c.handoverPin && (
                                   <div className="inline-flex items-center gap-2 px-3 py-1 rounded-md bg-primary text-on-primary font-mono text-label-lg tracking-widest">
@@ -233,7 +244,7 @@ export function MyClaimsPage() {
                                       : 'px-2.5 py-1 rounded-full bg-accent-container text-on-accent-container font-label text-label-sm shrink-0'
                                   }
                                 >
-                                  {m.status === 'approved' ? 'Match Confirmed' : 'Awaiting Owner Confirmation'}
+                                  {getClaimStatusLabel({ status: m.status, itemStatus: m.itemStatus, kind: 'found_match' })}
                                 </span>
                               </div>
                               <p className="font-body text-body-sm text-on-surface-muted">
@@ -280,7 +291,7 @@ export function MyClaimsPage() {
                               ? 'Marked Not My Item'
                               : h.status === 'revoked'
                               ? 'Approval revoked & listing reopened'
-                              : 'Verification declined'}{' '}
+                              : 'Claim rejected'}{' '}
                             · {formatShortDate(h.updatedAt)}
                           </p>
                         </div>
@@ -291,13 +302,7 @@ export function MyClaimsPage() {
                               : 'self-start sm:self-auto px-3 py-1 rounded-full bg-lost-container text-on-lost-container font-label text-label-sm'
                           }
                         >
-                          {h.status === 'returned'
-                            ? 'Returned'
-                            : h.status === 'not_my_item'
-                            ? 'Closed'
-                            : h.status === 'revoked'
-                            ? 'Revoked'
-                            : 'Declined'}
+                          {getClaimStatusLabel({ status: h.status, itemStatus: h.itemStatus, kind: h.kind })}
                         </span>
                       </div>
                     ))}

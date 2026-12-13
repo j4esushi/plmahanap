@@ -147,7 +147,7 @@ export function VerifyOwnershipModal({ open, item, onClose, onSubmitted }: Verif
                   className="mt-0.5 rounded border-outline text-primary focus:ring-primary"
                 />
                 <span className="font-body text-body-md text-on-surface">
-                  I am signed in with my verified <span className="font-mono text-mono-sm text-primary">@plm.edu.ph</span> institutional account.
+                  I am signed in with my own verified PLMahanap account.
                 </span>
               </label>
               <label className="flex items-start gap-3 cursor-pointer">

@@ -18,7 +18,17 @@ import { MapPinModal, type MapPinSelection } from '../components/MapPinModal.tsx
 import { PortalNavbar } from '../components/PortalNavbar.tsx';
 import { useAuth } from '../context/AuthContext.tsx';
 import { useRouter } from '../context/RouterContext.tsx';
-import { DESK_LOCATIONS, ITEM_CATEGORIES, PLM_BUILDINGS, getBuildingByCodeOrName } from '../shared/domain.ts';
+import {
+  CATEGORY_OTHER_MAX,
+  CATEGORY_OTHER_MIN,
+  DESK_LOCATIONS,
+  ITEM_CATEGORIES,
+  OTHER_CATEGORY,
+  PLM_BUILDINGS,
+  findBuilding,
+  getDistinctLandmark,
+  getFloorOptions,
+} from '../shared/domain.ts';
 import type { PublicItemDTO } from '../shared/filters.ts';
 import { maskPrintedIdName } from '../shared/masking.ts';
 
@@ -40,18 +50,16 @@ export function ReportItemPage() {
   const [reportType, setReportType] = useState<'lost' | 'found'>(queryType);
   const [title, setTitle] = useState(prefillQuery);
   const [category, setCategory] = useState<string>('Electronics');
+  const [categoryOther, setCategoryOther] = useState('');
   const [idPrintedName, setIdPrintedName] = useState('');
-  const [selectedBuildingName, setSelectedBuildingName] = useState('GUSALING VILLEGAS (GV)');
-  const [pinState, setPinState] = useState<MapPinSelection>(() => {
-    const b = getBuildingByCodeOrName('GV');
-    return {
-      building: b.code,
-      floor: '2nd Floor',
-      landmark: '2F Study Bench',
-      pinX: b.pinX,
-      pinY: b.pinY,
-      isMultiStory: b.isMultiStory,
-    };
+  // No location is pre-selected: the reporter must choose where the item was lost or found.
+  const [pinState, setPinState] = useState<MapPinSelection>({
+    building: '',
+    floor: null,
+    landmark: '',
+    pinX: 50,
+    pinY: 50,
+    isMultiStory: false,
   });
   const [eventAt, setEventAt] = useState(() => toLocalDateTimeInput());
   const [description, setDescription] = useState('');
@@ -91,15 +99,16 @@ export function ReportItemPage() {
         setReportType(it.type);
         setTitle(it.title);
         setCategory(it.category);
-        const b = getBuildingByCodeOrName(it.building);
-        setSelectedBuildingName(b.name);
+        setCategoryOther(it.categoryOther || '');
+        const b = findBuilding(it.building);
+        const floors = b ? getFloorOptions(b) : [];
         setPinState({
-          building: b.code,
-          floor: it.floor,
-          landmark: it.landmark,
-          pinX: it.pinX,
-          pinY: it.pinY,
-          isMultiStory: b.isMultiStory,
+          building: b?.code ?? '',
+          floor: it.floor && floors.includes(it.floor) ? it.floor : null,
+          landmark: getDistinctLandmark(it.building, it.landmark),
+          pinX: b ? it.pinX : 50,
+          pinY: b ? it.pinY : 50,
+          isMultiStory: floors.length > 0,
         });
         setEventAt(toLocalDateTimeInput(it.eventAt));
         setDescription(it.description);
@@ -123,16 +132,20 @@ export function ReportItemPage() {
     };
   }, [editId, user]);
 
-  const handleBuildingSelect = (buildingName: string) => {
-    setSelectedBuildingName(buildingName);
-    const b = getBuildingByCodeOrName(buildingName);
+  const handleBuildingSelect = (code: string) => {
+    const b = findBuilding(code);
+    if (!b) {
+      setPinState((prev) => ({ ...prev, building: '', floor: null, isMultiStory: false }));
+      return;
+    }
+    // Move the marker to the chosen location so the dropdown and map always agree.
     setPinState((prev) => ({
       building: b.code,
-      floor: b.isMultiStory ? prev.floor || 'Ground Floor' : null,
-      landmark: b.name,
+      floor: prev.building === b.code ? prev.floor : null,
+      landmark: prev.building === b.code ? prev.landmark : '',
       pinX: b.pinX,
       pinY: b.pinY,
-      isMultiStory: b.isMultiStory,
+      isMultiStory: getFloorOptions(b).length > 0,
     }));
   };
 
@@ -158,6 +171,19 @@ export function ReportItemPage() {
       return;
     }
     setError(null);
+    if (!findBuilding(pinState.building)) {
+      setError('Please choose the campus location where the item was lost or found.');
+      return;
+    }
+    const trimmedCategoryOther = categoryOther.trim().replace(/\s+/g, ' ');
+    if (
+      category === OTHER_CATEGORY &&
+      (trimmedCategoryOther.length < CATEGORY_OTHER_MIN || trimmedCategoryOther.length > CATEGORY_OTHER_MAX)
+    ) {
+      setError(`Please specify the item category (${CATEGORY_OTHER_MIN}–${CATEGORY_OTHER_MAX} characters).`);
+      return;
+    }
+    const categoryOtherPayload = category === OTHER_CATEGORY ? trimmedCategoryOther : null;
     setSubmitting(true);
     const parsedEventMs = Date.parse(eventAt);
     const safeEventAt = Number.isNaN(parsedEventMs) ? new Date().toISOString() : new Date(parsedEventMs).toISOString();
@@ -170,6 +196,7 @@ export function ReportItemPage() {
             body: JSON.stringify({
               title: title.trim(),
               category,
+              categoryOther: categoryOtherPayload,
               building: pinState.building,
               floor: pinState.floor,
               landmark: pinState.landmark,
@@ -199,6 +226,7 @@ export function ReportItemPage() {
             type: reportType,
             title: title.trim(),
             category,
+            categoryOther: categoryOtherPayload,
             building: pinState.building,
             floor: pinState.floor,
             landmark: pinState.landmark,
@@ -227,9 +255,10 @@ export function ReportItemPage() {
 
   const isFound = reportType === 'found';
   const showIdNameField = isFound && category === 'IDs & Cards';
-  const pinnedLabelText = `${getBuildingByCodeOrName(pinState.building).name}${
-    pinState.landmark ? ` (${pinState.landmark})` : ''
-  }`;
+  const pinnedBuilding = findBuilding(pinState.building);
+  const pinnedLabelText = pinnedBuilding
+    ? [pinnedBuilding.name, pinState.floor, pinState.landmark].filter(Boolean).join(' · ')
+    : 'No location chosen yet';
 
   return (
     <div className="min-h-screen flex flex-col bg-background text-on-surface font-body antialiased">
@@ -345,6 +374,7 @@ export function ReportItemPage() {
                     value={category}
                     onChange={(e) => {
                       setCategory(e.target.value);
+                      if (e.target.value !== OTHER_CATEGORY) setCategoryOther('');
                       if (e.target.value === 'IDs & Cards') setIsPrivacyBlurred(true);
                     }}
                     className="w-full px-3.5 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/20"
@@ -357,6 +387,25 @@ export function ReportItemPage() {
                   </select>
                 </label>
               </div>
+
+              {category === OTHER_CATEGORY && (
+                <label className="flex flex-col gap-1.5">
+                  <span className="font-label text-label-md text-on-surface">
+                    Please specify the item category. <span className="text-lost">*</span>
+                  </span>
+                  <input
+                    id="category-other-input"
+                    type="text"
+                    required
+                    minLength={CATEGORY_OTHER_MIN}
+                    maxLength={CATEGORY_OTHER_MAX}
+                    value={categoryOther}
+                    onChange={(e) => setCategoryOther(e.target.value)}
+                    placeholder="e.g., Water Bottle, Umbrella, Calculator"
+                    className="w-full px-3.5 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/20"
+                  />
+                </label>
+              )}
 
               {/* Found + IDs & Cards: Name Printed on ID (Auto-masked) */}
               {showIdNameField && (
@@ -389,12 +438,16 @@ export function ReportItemPage() {
                   <span className="font-label text-label-md text-on-surface">Location within PLM</span>
                   <select
                     id="loc-select"
-                    value={selectedBuildingName}
+                    required
+                    value={pinState.building}
                     onChange={(e) => handleBuildingSelect(e.target.value)}
                     className="w-full px-3.5 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/20"
                   >
+                    <option value="" disabled>
+                      Select a campus location
+                    </option>
                     {PLM_BUILDINGS.map((b) => (
-                      <option key={b.code} value={b.name}>
+                      <option key={b.code} value={b.code}>
                         {b.selectLabel}
                       </option>
                     ))}
@@ -645,7 +698,6 @@ export function ReportItemPage() {
         onClose={() => setMapModalOpen(false)}
         onConfirm={(next) => {
           setPinState(next);
-          setSelectedBuildingName(getBuildingByCodeOrName(next.building).name);
           setMapModalOpen(false);
         }}
       />

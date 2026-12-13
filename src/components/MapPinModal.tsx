@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Layers, MapPin, X } from 'lucide-react';
-import { FLOOR_LEVELS, PLM_BUILDINGS, getBuildingByCodeOrName } from '../shared/domain.ts';
+import { AlertTriangle, Check, Layers, MapPin, X } from 'lucide-react';
+import { PLM_BUILDINGS, findBuilding, findBuildingAtPin, getFloorOptions } from '../shared/domain.ts';
 
 export interface MapPinSelection {
   building: string;
@@ -19,47 +19,58 @@ interface MapPinModalProps {
 }
 
 export function MapPinModal({ open, initial, onClose, onConfirm }: MapPinModalProps) {
+  // building === '' means the pin was dropped on a spot that is not a listed campus location.
   const [building, setBuilding] = useState(initial.building);
-  const [floor, setFloor] = useState(initial.floor || '3rd Floor');
-  const [landmark, setLandmark] = useState(initial.landmark || 'Near Room 304 / East Hallway');
+  const [floor, setFloor] = useState(initial.floor || '');
+  const [landmark, setLandmark] = useState(initial.landmark || '');
   const [pinX, setPinX] = useState(initial.pinX);
   const [pinY, setPinY] = useState(initial.pinY);
-  const [isMultiStory, setIsMultiStory] = useState(initial.isMultiStory);
 
   useEffect(() => {
     if (!open) return;
     setBuilding(initial.building);
-    setFloor(initial.floor || '3rd Floor');
-    setLandmark(initial.landmark || 'Near Room 304 / East Hallway');
+    setFloor(initial.floor || '');
+    setLandmark(initial.landmark || '');
     setPinX(initial.pinX);
     setPinY(initial.pinY);
-    setIsMultiStory(initial.isMultiStory);
   }, [open, initial]);
 
   if (!open) return null;
 
   const quickButtons = PLM_BUILDINGS;
-  const buildingLabel = getBuildingByCodeOrName(building).selectLabel;
+  const selected = building ? findBuilding(building) : null;
+  const buildingLabel = selected?.selectLabel ?? 'Unlisted spot';
+  const floorOptions = selected ? getFloorOptions(selected) : [];
+  const showFloor = floorOptions.length > 0;
 
-  const combinedPreview = isMultiStory
-    ? `${buildingLabel} • ${floor} • ${landmark.trim() || 'Main Area'}`
-    : `${buildingLabel} • ${landmark.trim() || 'Main Area'}`;
+  const combinedPreview = [buildingLabel, showFloor && floor ? floor : null, landmark.trim() || null]
+    .filter(Boolean)
+    .join(' • ');
 
-  const pinTooltip = isMultiStory ? `${buildingLabel} · ${floor}` : buildingLabel;
+  const pinTooltip = showFloor && floor ? `${buildingLabel} · ${floor}` : buildingLabel;
 
-  const handleBuildingPick = (code: string, x: number, y: number, multi: boolean) => {
-    setBuilding(code);
-    setPinX(x);
-    setPinY(y);
-    setIsMultiStory(multi);
+  const applyBuilding = (next: ReturnType<typeof findBuilding>) => {
+    setBuilding(next?.code ?? '');
+    // A floor only makes sense for the building it was chosen for.
+    if (!next || next.code !== selected?.code) setFloor('');
+  };
+
+  const handleBuildingPick = (code: string) => {
+    const next = findBuilding(code);
+    if (!next) return;
+    applyBuilding(next);
+    setPinX(next.pinX);
+    setPinY(next.pinY);
   };
 
   const handleStageClick = (e: React.MouseEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
-    const xPct = Math.max(2, Math.min(98, Math.round(((e.clientX - rect.left) / rect.width) * 100)));
-    const yPct = Math.max(4, Math.min(98, Math.round(((e.clientY - rect.top) / rect.height) * 100)));
+    const xPct = Math.round(Math.max(1, Math.min(99, ((e.clientX - rect.left) / rect.width) * 100)) * 10) / 10;
+    const yPct = Math.round(Math.max(1, Math.min(99, ((e.clientY - rect.top) / rect.height) * 100)) * 10) / 10;
     setPinX(xPct);
     setPinY(yPct);
+    // Keep the location in sync with where the pin actually landed.
+    applyBuilding(findBuildingAtPin(xPct, yPct));
   };
 
   return (
@@ -81,7 +92,7 @@ export function MapPinModal({ open, initial, onClose, onConfirm }: MapPinModalPr
                 Pinpoint PLM Campus Location
               </h2>
               <p className="font-body text-body-sm text-on-surface-muted">
-                Click a building or drop a pin anywhere on the PLM Intramuros map.
+                Choose a location below, or click a building on the PLM Intramuros map.
               </p>
             </div>
           </div>
@@ -130,7 +141,8 @@ export function MapPinModal({ open, initial, onClose, onConfirm }: MapPinModalPr
                 <button
                   key={b.code}
                   type="button"
-                  onClick={() => handleBuildingPick(b.code, b.pinX, b.pinY, b.isMultiStory)}
+                  onClick={() => handleBuildingPick(b.code)}
+                  aria-pressed={active}
                   className={
                     active
                       ? 'px-3 py-1 rounded-full bg-primary text-on-primary font-label text-label-sm'
@@ -142,6 +154,18 @@ export function MapPinModal({ open, initial, onClose, onConfirm }: MapPinModalPr
               );
             })}
           </div>
+
+          {!selected && (
+            <p
+              role="alert"
+              className="flex items-start gap-2 rounded-lg border border-lost/40 bg-lost-container px-3 py-2 font-body text-body-sm text-on-lost-container"
+            >
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>
+                That spot is not a listed campus location. Click inside a building on the map or pick one from Quick Pin.
+              </span>
+            </p>
+          )}
 
           <div className="rounded-lg border border-outline-variant bg-surface-muted/50 p-4 space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -155,15 +179,16 @@ export function MapPinModal({ open, initial, onClose, onConfirm }: MapPinModalPr
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {isMultiStory && (
+              {showFloor && (
                 <label className="flex flex-col gap-1">
-                  <span className="font-label text-label-sm text-on-surface-muted">Floor Level</span>
+                  <span className="font-label text-label-sm text-on-surface-muted">Floor Level (optional)</span>
                   <select
                     value={floor}
                     onChange={(e) => setFloor(e.target.value)}
                     className="px-3 py-2 rounded bg-surface border border-outline-variant text-body-md text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/20"
                   >
-                    {FLOOR_LEVELS.map((fl) => (
+                    <option value="">Not sure / not specified</option>
+                    {floorOptions.map((fl) => (
                       <option key={fl} value={fl}>
                         {fl}
                       </option>
@@ -171,8 +196,8 @@ export function MapPinModal({ open, initial, onClose, onConfirm }: MapPinModalPr
                   </select>
                 </label>
               )}
-              <label className={`flex flex-col gap-1 ${!isMultiStory ? 'sm:col-span-2' : ''}`}>
-                <span className="font-label text-label-sm text-on-surface-muted">Specific Room or Landmark</span>
+              <label className={`flex flex-col gap-1 ${!showFloor ? 'sm:col-span-2' : ''}`}>
+                <span className="font-label text-label-sm text-on-surface-muted">Specific Room or Landmark (optional)</span>
                 <input
                   type="text"
                   value={landmark}
@@ -195,17 +220,19 @@ export function MapPinModal({ open, initial, onClose, onConfirm }: MapPinModalPr
           </button>
           <button
             type="button"
-            onClick={() =>
+            disabled={!selected}
+            onClick={() => {
+              if (!selected) return;
               onConfirm({
-                building,
-                floor: isMultiStory ? floor : null,
-                landmark: landmark.trim() || 'Main Area',
+                building: selected.code,
+                floor: showFloor && floor ? floor : null,
+                landmark: landmark.trim(),
                 pinX,
                 pinY,
-                isMultiStory,
-              })
-            }
-            className="inline-flex items-center gap-2 px-5 py-2 rounded bg-primary text-on-primary hover:bg-primary-hover font-label text-label-lg"
+                isMultiStory: showFloor,
+              });
+            }}
+            className="inline-flex items-center gap-2 px-5 py-2 rounded bg-primary text-on-primary hover:bg-primary-hover disabled:opacity-50 disabled:cursor-not-allowed font-label text-label-lg"
           >
             <Check className="w-4 h-4" />
             <span>Confirm Pin Location</span>

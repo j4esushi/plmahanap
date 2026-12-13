@@ -22,6 +22,10 @@ export interface PublicItemDTO {
   status: ItemStatus;
   title: string;
   category: string;
+  /** Person-entered category name when `category` is "Other". */
+  categoryOther?: string | null;
+  /** Category to display: the specified name for "Other", else the category. */
+  categoryLabel?: string;
   building: string;
   buildingLabel?: string;
   floor: string | null;
@@ -85,7 +89,7 @@ export function filterItems(items: readonly PublicItemDTO[], filters: ItemFilter
     }
 
     if (q) {
-      const haystack = `${item.title} ${item.ticketId} ${item.landmark} ${item.building} ${itemBld.selectLabel} ${item.category} ${item.description}`.toLowerCase();
+      const haystack = `${item.title} ${item.ticketId} ${item.landmark} ${item.building} ${itemBld.selectLabel} ${item.category} ${item.categoryOther ?? ''} ${item.description}`.toLowerCase();
       if (!haystack.includes(q)) return false;
     }
     return true;

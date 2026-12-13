@@ -5,6 +5,7 @@ import { PortalNavbar } from '../components/PortalNavbar.tsx';
 import { useAuth } from '../context/AuthContext.tsx';
 import { useRouter } from '../context/RouterContext.tsx';
 import { ITEM_PLACEHOLDER_IMAGE_URL, SAFE_MEETUP_CHIPS } from '../shared/domain.ts';
+import { getClaimStatusLabel } from '../shared/claimStatus.ts';
 import { getInitials } from '../shared/masking.ts';
 
 interface ThreadDTO {
@@ -12,6 +13,7 @@ interface ThreadDTO {
   itemId: string;
   ticketId: string;
   itemTitle: string;
+  itemCategoryLabel?: string;
   itemType: string;
   itemLocation: string;
   itemPhotoUrl: string | null;
@@ -19,6 +21,8 @@ interface ThreadDTO {
   isOwner: boolean;
   isFinder: boolean;
   canApproveClaim: boolean;
+  canVerifyClaim?: boolean;
+  finderVerifiedAt?: string | null;
   claimId: string | null;
   claimCode: string | null;
   claimKind: 'ownership_claim' | 'found_match';
@@ -165,7 +169,7 @@ export function MessagesPage() {
     }
   };
 
-  const handleDecision = async (decision: 'approve' | 'decline' | 'revoke' | 'not_my_item') => {
+  const handleDecision = async (decision: 'approve' | 'verify' | 'decline' | 'revoke' | 'not_my_item') => {
     if (!activeThread?.claimId) return;
     setActionBusy(true);
     setError(null);
@@ -180,12 +184,14 @@ export function MessagesPage() {
       await refreshMe();
       setStatusNotice(
         decision === 'approve'
-          ? 'Approved! Item is locked as Claim Approved • Meetup Scheduled with a 4-digit Handover PIN.'
+          ? 'Approved! The item is now Awaiting Item Turnover. It is marked Returned only after the Handover PIN is confirmed at meetup.'
+          : decision === 'verify'
+          ? 'Answer marked as verified. A PLMahanap moderator will give final approval.'
           : decision === 'revoke'
           ? 'Approval revoked, Handover PIN invalidated, and listing reopened.'
           : decision === 'not_my_item'
           ? 'Match marked as Not My Item.'
-          : 'Verification declined.'
+          : 'Claim rejected.'
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update verification status.');
@@ -371,7 +377,8 @@ export function MessagesPage() {
                           </span>
                         </div>
                         <p className="font-body text-body-sm text-on-surface-muted">
-                          Item: {activeThread.itemTitle} · {activeThread.itemLocation}
+                          Item: {activeThread.itemTitle}
+                          {activeThread.itemCategoryLabel ? ` (${activeThread.itemCategoryLabel})` : ''} · {activeThread.itemLocation}
                         </p>
                       </div>
                     </div>
@@ -380,12 +387,12 @@ export function MessagesPage() {
                       {activeThread.itemStatus === 'returned' || activeThread.claimStatus === 'returned' ? (
                         <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded bg-returned-container text-on-returned-container font-label text-label-md">
                           <PackageCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>Returned Confirmed ✓</span>
+                          <span>Returned · Successfully Claimed ✓</span>
                         </span>
                       ) : activeThread.claimStatus === 'approved' ? (
                         <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded bg-accent-container text-on-accent-container font-label text-label-md">
                           <Lock className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>Claim Approved · Meetup Scheduled</span>
+                          <span>Approved · Awaiting Item Turnover</span>
                         </span>
                       ) : activeThread.claimStatus === 'revoked' ? (
                         <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-surface-muted text-on-surface-muted font-label text-label-sm">
@@ -393,13 +400,16 @@ export function MessagesPage() {
                         </span>
                       ) : activeThread.claimStatus === 'declined' || activeThread.claimStatus === 'not_my_item' ? (
                         <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-lost-container text-on-lost-container font-label text-label-sm">
-                          Verification Closed
+                          Rejected
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded bg-review-container text-on-review-container font-label text-label-sm">
-                          {activeThread.claimKind === 'found_match'
-                            ? 'Awaiting Owner Confirmation'
-                            : 'Awaiting Claim Approval'}
+                          {getClaimStatusLabel({
+                            status: activeThread.claimStatus,
+                            itemStatus: activeThread.itemStatus,
+                            kind: activeThread.claimKind,
+                            finderVerifiedAt: activeThread.finderVerifiedAt,
+                          })}
                         </span>
                       )}
 
@@ -440,30 +450,40 @@ export function MessagesPage() {
                           </p>
                         </div>
 
-                        {activeThread.canApproveClaim && (
+                        {activeThread.canVerifyClaim && (
                           <div className="flex flex-wrap items-center gap-2 shrink-0">
-                            {activeThread.claimStatus !== 'approved' &&
-                              activeThread.claimStatus !== 'returned' &&
+                            {(activeThread.claimStatus === 'pending' || activeThread.claimStatus === 'revoked') &&
                               activeThread.itemStatus !== 'returned' && (
                                 <>
+                                  {activeThread.claimStatus === 'pending' && !activeThread.finderVerifiedAt ? (
+                                    <button
+                                      type="button"
+                                      disabled={actionBusy}
+                                      onClick={() => void handleDecision('verify')}
+                                      className="px-3 py-1.5 rounded bg-primary text-on-primary font-label text-label-sm hover:bg-primary-hover disabled:opacity-60"
+                                    >
+                                      Answer Matches · Send for Approval
+                                    </button>
+                                  ) : (
+                                    <span className="px-3 py-1.5 rounded bg-review-container text-on-review-container font-label text-label-sm">
+                                      Verified · Awaiting Moderator Approval
+                                    </span>
+                                  )}
                                   <button
                                     type="button"
                                     disabled={actionBusy}
-                                    onClick={() => void handleDecision('approve')}
-                                    className="px-3 py-1.5 rounded bg-primary text-on-primary font-label text-label-sm hover:bg-primary-hover disabled:opacity-60"
-                                  >
-                                    Approve Claim
-                                  </button>
-                                  <button
-                                    type="button"
-                                    disabled={actionBusy || activeThread.claimStatus === 'declined'}
                                     onClick={() => void handleDecision('decline')}
                                     className="px-3 py-1.5 rounded border border-outline-variant bg-surface text-lost font-label text-label-sm hover:bg-surface-muted disabled:opacity-60"
                                   >
-                                    {activeThread.claimStatus === 'declined' ? 'Declined' : 'Decline'}
+                                    Reject
                                   </button>
                                 </>
                               )}
+                            {activeThread.claimStatus === 'declined' && (
+                              <span className="px-3 py-1.5 rounded bg-lost-container text-on-lost-container font-label text-label-sm">
+                                Rejected
+                              </span>
+                            )}
                             {activeThread.claimStatus === 'approved' && activeThread.itemStatus !== 'returned' && (
                               <button
                                 type="button"
@@ -531,11 +551,37 @@ export function MessagesPage() {
                     <div className="bg-primary-container/40 border-b border-outline-variant px-5 py-3.5 space-y-2.5">
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div className="flex items-center gap-3">
-                          <img
-                            src={activeThread.proofPhotoUrl || activeThread.itemPhotoUrl || ITEM_PLACEHOLDER_IMAGE_URL}
-                            alt="Finder uploaded photo"
-                            className="w-12 h-12 rounded-md object-cover border border-outline-variant shrink-0"
-                          />
+                          {/* Each photo is labelled with whose it is, so the lost report's photo is never shown as the finder's. */}
+                          <div className="flex items-start gap-2 shrink-0">
+                            <figure className="flex flex-col items-center gap-0.5">
+                              {activeThread.itemPhotoUrl ? (
+                                <img
+                                  src={activeThread.itemPhotoUrl}
+                                  alt={`Lost report photo for ${activeThread.itemTitle}`}
+                                  className="w-12 h-12 rounded-md object-cover border border-outline-variant"
+                                />
+                              ) : (
+                                <span className="w-12 h-12 rounded-md border border-dashed border-outline-variant flex items-center justify-center text-center font-label text-[10px] leading-tight text-on-surface-muted">
+                                  No photo
+                                </span>
+                              )}
+                              <figcaption className="font-label text-[10px] text-on-surface-muted">Lost report</figcaption>
+                            </figure>
+                            <figure className="flex flex-col items-center gap-0.5">
+                              {activeThread.proofPhotoUrl ? (
+                                <img
+                                  src={activeThread.proofPhotoUrl}
+                                  alt="Photo uploaded by the finder"
+                                  className="w-12 h-12 rounded-md object-cover border border-outline-variant"
+                                />
+                              ) : (
+                                <span className="w-12 h-12 rounded-md border border-dashed border-outline-variant flex items-center justify-center text-center font-label text-[10px] leading-tight text-on-surface-muted">
+                                  No photo
+                                </span>
+                              )}
+                              <figcaption className="font-label text-[10px] text-on-surface-muted">Finder&apos;s photo</figcaption>
+                            </figure>
+                          </div>
                           <div>
                             <span className="font-label text-label-sm text-primary uppercase tracking-wider">
                               Lost Match Report · {activeThread.ticketId}

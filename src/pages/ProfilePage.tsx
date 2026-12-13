@@ -191,7 +191,7 @@ export function ProfilePage() {
               <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 pt-0.5">
                 <span className="inline-flex items-center gap-1 font-mono text-mono-sm text-primary">
                   <Lock className="w-3 h-3 text-on-surface-muted" aria-hidden="true" />
-                  <span>PLM email visible to you &amp; moderators only</span>
+                  <span>Email visible to you &amp; moderators only</span>
                 </span>
                 <span className="text-on-surface-muted hidden sm:inline">·</span>
                 <span className="font-mono text-mono-sm text-on-surface-muted">{user.email}</span>
@@ -220,7 +220,7 @@ export function ProfilePage() {
               <div>
                 <h3 className="font-headline text-headline-sm text-on-surface">Public nickname &amp; details</h3>
                 <p className="font-body text-body-sm text-on-surface-muted mt-0.5">
-                  Other students only see your nickname, college, and verified badge. Your legal name and PLM email are
+                  Other students only see your nickname, college, and verified badge. Your legal name and email address are
                   visible only to you and platform moderators.
                 </p>
               </div>
@@ -261,7 +261,7 @@ export function ProfilePage() {
 
               <label className="flex flex-col gap-1.5">
                 <span className="font-label text-label-md text-on-surface flex items-center justify-between">
-                  <span>PLM Email (Private)</span>
+                  <span>Email (Private)</span>
                   <span className="inline-flex items-center gap-1 font-label text-label-sm text-on-surface-muted">
                     <Lock className="w-3 h-3" aria-hidden="true" />
                     You &amp; Moderators Only
@@ -338,7 +338,7 @@ export function ProfilePage() {
                   onChange={(e) => setPreferredContact(e.target.value)}
                   className="px-3.5 py-2.5 rounded-lg bg-surface border border-outline-variant text-body-md text-on-surface"
                 >
-                  <option value="PLM Email & In-App Alerts">PLM Email &amp; In-App Alerts</option>
+                  <option value="PLM Email & In-App Alerts">Email &amp; In-App Alerts</option>
                   <option value="In-App Alerts Only">In-App Alerts Only</option>
                 </select>
               </label>
@@ -362,7 +362,7 @@ export function ProfilePage() {
               <div>
                 <h3 className="font-headline text-headline-sm text-on-surface">Identity verification</h3>
                 <p className="font-body text-body-sm text-on-surface-muted mt-0.5">
-                  Verify via your @plm.edu.ph email so others trust your nickname. Student numbers are never collected on
+                  Verify your email address so others trust your nickname. Student numbers are never collected on
                   this independent platform.
                 </p>
               </div>
@@ -383,7 +383,7 @@ export function ProfilePage() {
                     <MailCheck className="w-4 h-4" aria-hidden="true" />
                   </span>
                   <div>
-                    <p className="font-title text-title-md text-on-surface">PLM Institutional Email</p>
+                    <p className="font-title text-title-md text-on-surface">Email Address</p>
                     <p className="font-body text-body-sm text-on-surface-muted mt-0.5">
                       <span className="font-mono text-mono-sm text-on-surface">{user.email}</span> · Private
                     </p>

@@ -1,6 +1,6 @@
 # PLMahanap
 
-**A Campus That Cares, A Community That Shares.** PLMahanap is an independent, student-built Lost & Found web app for the Pamantasan ng Lungsod ng Maynila (PLM) community. Students with verified `@plm.edu.ph` emails report lost and found items. Owners prove ownership through security questions, and both sides chat to arrange a handover confirmed with a one-time PIN. Moderators review flagged listings and chats.
+**A Campus That Cares, A Community That Shares.** PLMahanap is an independent, student-built Lost & Found web app for the Pamantasan ng Lungsod ng Maynila (PLM) community. Members sign up with any email address they can verify (Gmail, Yahoo, Outlook, PLM and others) and report lost and found items. Owners prove ownership through security questions, and both sides chat to arrange a handover confirmed with a one-time PIN. Moderators review flagged listings and chats.
 
 ## Stack
 

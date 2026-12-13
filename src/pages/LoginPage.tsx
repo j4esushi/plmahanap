@@ -91,8 +91,8 @@ export function LoginPage() {
             A Campus That Cares, A Community That Shares.
           </h1>
           <p className="font-body text-body-lg opacity-90 text-pretty">
-            Sign in with your @plm.edu.ph email to verify PLM community membership, report lost belongings, and connect
-            directly with finders.
+            Sign in with the email address you registered with to report lost belongings and connect directly with
+            finders in the PLM community.
           </p>
         </div>
 
@@ -133,11 +133,11 @@ export function LoginPage() {
             <div className="mb-2">
               <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-found-container text-on-found-container font-label text-label-sm mb-2">
                 <BadgeCheck className="w-3.5 h-3.5" />
-                <span>Exclusive @plm.edu.ph Access</span>
+                <span>Verified Members Only</span>
               </div>
               <h2 className="font-headline text-headline-md text-on-surface">Welcome back</h2>
               <p className="font-body text-body-md text-on-surface-muted">
-                Sign in with your verified PLM institutional email.
+                Sign in with your verified email address.
               </p>
             </div>
 
@@ -148,7 +148,7 @@ export function LoginPage() {
             )}
 
             <label className="flex flex-col gap-1.5">
-              <span className="font-label text-label-md text-on-surface">PLM Institutional Email</span>
+              <span className="font-label text-label-md text-on-surface">Email Address</span>
               <div className="relative flex items-center">
                 <span aria-hidden="true" className="absolute left-3.5 text-on-surface-muted pointer-events-none">
                   <Mail className="w-4 h-4" />
@@ -158,12 +158,12 @@ export function LoginPage() {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="mcsantos2023@plm.edu.ph"
+                  placeholder="you@gmail.com"
                   className="w-full pl-10 pr-3.5 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface placeholder:text-on-surface-muted focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none"
                 />
               </div>
               <span className="font-body text-body-sm text-on-surface-muted">
-                Only @plm.edu.ph accounts can view unblurred photos and claim items.
+                Only verified accounts can view unblurred photos and claim items.
               </span>
             </label>
 
@@ -275,7 +275,7 @@ export function LoginPage() {
               </button>
             </div>
             <p className="font-body text-body-md text-on-surface-muted">
-              Enter your @plm.edu.ph email and we will send a 6-digit password reset code.
+              Enter your registered email address and we will send a 6-digit password reset code.
             </p>
             {resetStatus && (
               <p className="text-body-sm text-lost font-medium">{resetStatus}</p>
@@ -285,7 +285,7 @@ export function LoginPage() {
               required
               value={resetEmail}
               onChange={(e) => setResetEmail(e.target.value)}
-              placeholder="mcsantos2023@plm.edu.ph"
+              placeholder="you@gmail.com"
               className="w-full px-3.5 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface"
             />
             <div className="flex justify-end gap-2">

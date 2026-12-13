@@ -72,14 +72,14 @@ export function evaluateItemMediaAccess(params: {
     return {
       allowed: false,
       status: 401,
-      error: 'Sign in with a verified @plm.edu.ph account to view original item images.',
+      error: 'Sign in with a verified PLMahanap account to view original item images.',
     };
   }
   if (!verifiedActive) {
     return {
       allowed: false,
       status: 403,
-      error: 'Verify your @plm.edu.ph account to view original item images.',
+      error: 'Verify your email address to view original item images.',
     };
   }
   if (item.isPrivacyBlurred && !authorOrMod) {
@@ -106,14 +106,14 @@ export function evaluateFileAccess(params: {
     return {
       allowed: false,
       status: 401,
-      error: 'Sign in with a verified @plm.edu.ph account to continue.',
+      error: 'Sign in with a verified PLMahanap account to continue.',
     };
   }
   if (!isVerifiedActiveViewer(viewer)) {
     return {
       allowed: false,
       status: 403,
-      error: 'Verified active @plm.edu.ph account required.',
+      error: 'A verified, active PLMahanap account is required.',
     };
   }
 

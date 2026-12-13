@@ -74,10 +74,20 @@ import {
 import {
   DEFAULT_AVATAR_URL,
   DESK_LOCATIONS,
+  CATEGORY_OTHER_MAX,
+  CATEGORY_OTHER_MIN,
   ITEM_CATEGORIES,
+  OTHER_CATEGORY,
   PLM_BUILDINGS,
   VALID_COLLEGE_CODES,
+  findBuilding,
+  getCategoryDisplayLabel,
+  getDistinctLandmark,
   getBuildingByCodeOrName,
+  getFloorOptions,
+  isPinInsideBuilding,
+  normalizeCategoryOther,
+  type PlmBuilding,
 } from '../src/shared/domain.ts';
 import {
   CHAT_FLAG_CODE_PREFIX,
@@ -88,10 +98,11 @@ import {
   generateTicketId,
   listingReportCodePrefix,
   ticketIdPrefix,
-  isValidPlmEmail,
+  isValidEmail,
   maskPrintedIdName,
-  normalizePlmEmail,
+  normalizeEmail,
 } from '../src/shared/masking.ts';
+import { describePasswordIssues } from '../src/shared/password.ts';
 import { computePlatformAnalytics } from '../src/shared/filters.ts';
 import {
   computeHandoverCompletionMeta,
@@ -118,6 +129,73 @@ const FEEDBACK_KIND_LABELS: Record<string, string> = {
 };
 
 const FEEDBACK_EMAIL_PATTERN = /^[^\s@<>()[\],;:"]+@[^\s@<>()[\],;:"]+\.[a-z]{2,}$/i;
+
+/**
+ * Validates an item's category. "Other" requires the person to name the category (2–60 chars);
+ * any other category stores no custom name.
+ */
+function resolveItemCategory(
+  category: unknown,
+  categoryOther: unknown
+): { ok: true; category: string; categoryOther: string | null } | { ok: false; error: string } {
+  if (typeof category !== 'string' || !(ITEM_CATEGORIES as readonly string[]).includes(category)) {
+    return { ok: false, error: 'Please select a valid item category.' };
+  }
+  if (category !== OTHER_CATEGORY) return { ok: true, category, categoryOther: null };
+  const custom = normalizeCategoryOther(categoryOther);
+  if (!custom) {
+    return {
+      ok: false,
+      error: `Please specify the item category (${CATEGORY_OTHER_MIN}–${CATEGORY_OTHER_MAX} characters) when you choose "Other".`,
+    };
+  }
+  return { ok: true, category, categoryOther: custom };
+}
+
+/**
+ * Validates a campus location so the saved building, floor and map pin always agree:
+ * the building must be a listed location, the floor must exist there (none for single-level
+ * places), and a pin outside the building's outline is moved to the building's own pin.
+ */
+function resolveItemLocation(input: {
+  building: unknown;
+  floor: unknown;
+  pinX: unknown;
+  pinY: unknown;
+  /** false when the floor was carried over from a saved report rather than sent by the user. */
+  strictFloor?: boolean;
+}):
+  | { ok: true; building: PlmBuilding; floor: string | null; pinX: number; pinY: number }
+  | { ok: false; error: string } {
+  const bld = typeof input.building === 'string' ? findBuilding(input.building) : null;
+  if (!bld) return { ok: false, error: 'Please choose a campus location from the list.' };
+  const floors = getFloorOptions(bld);
+  let floor: string | null = null;
+  const wantedFloor = typeof input.floor === 'string' ? input.floor.trim() : '';
+  if (wantedFloor) {
+    if (floors.includes(wantedFloor)) {
+      floor = wantedFloor;
+    } else if (input.strictFloor !== false) {
+      // e.g. "2nd Floor" at the single-level UAC is not a real place.
+      return {
+        ok: false,
+        error: floors.length
+          ? `Please choose a valid floor for ${bld.selectLabel}.`
+          : `${bld.selectLabel} has no separate floors. Leave the floor empty.`,
+      };
+    }
+  }
+  const x = typeof input.pinX === 'number' && Number.isFinite(input.pinX) ? input.pinX : NaN;
+  const y = typeof input.pinY === 'number' && Number.isFinite(input.pinY) ? input.pinY : NaN;
+  const pinFits = x >= 0 && x <= 100 && y >= 0 && y <= 100 && isPinInsideBuilding(bld, x, y);
+  return {
+    ok: true,
+    building: bld,
+    floor,
+    pinX: pinFits ? Math.round(x * 10) / 10 : bld.pinX,
+    pinY: pinFits ? Math.round(y * 10) / 10 : bld.pinY,
+  };
+}
 
 function getClientIp(req: express.Request): string {
   return req.ip || req.socket?.remoteAddress || 'unknown';
@@ -502,7 +580,7 @@ export function createApiRouter(): express.Router {
       const cleanFullName = fullName.trim().slice(0, 120);
       const cleanNickname = nickname.trim().slice(0, 24);
       const cleanCollege = college.trim().toUpperCase();
-      const cleanEmail = normalizePlmEmail(email);
+      const cleanEmail = normalizeEmail(email);
 
       if (cleanFullName.length < 2 || cleanNickname.length < 2) {
         res.status(400).json({ error: 'Full name and public nickname must be at least 2 characters.' });
@@ -512,12 +590,13 @@ export function createApiRouter(): express.Router {
         res.status(400).json({ error: 'Please select a valid PLM college.' });
         return;
       }
-      if (!isValidPlmEmail(cleanEmail)) {
-        res.status(400).json({ error: 'Only valid @plm.edu.ph institutional emails are permitted.' });
+      if (!isValidEmail(cleanEmail)) {
+        res.status(400).json({ error: 'Please enter a valid email address (for example, name@gmail.com).' });
         return;
       }
-      if (password.length < 8 || password.length > 128) {
-        res.status(400).json({ error: 'Password must be between 8 and 128 characters.' });
+      const passwordProblem = describePasswordIssues(password);
+      if (passwordProblem) {
+        res.status(400).json({ error: passwordProblem });
         return;
       }
       if (
@@ -533,7 +612,7 @@ export function createApiRouter(): express.Router {
       }
 
       const existing = await db
-        .prepare('SELECT id, is_verified, is_suspended FROM profiles WHERE email = ?')
+        .prepare('SELECT id, is_verified, is_suspended FROM profiles WHERE LOWER(email) = ?')
         .get<{ id: string; is_verified: number | boolean; is_suspended: number | boolean }>(cleanEmail);
 
       if (existing && Boolean(existing.is_suspended)) {
@@ -541,7 +620,7 @@ export function createApiRouter(): express.Router {
         return;
       }
       if (existing && Boolean(existing.is_verified)) {
-        res.status(409).json({ error: 'An account with this @plm.edu.ph email is already registered.' });
+        res.status(409).json({ error: 'An account with this email address already exists. Sign in instead, or use Forgot Password.' });
         return;
       }
 
@@ -554,12 +633,23 @@ export function createApiRouter(): express.Router {
           .prepare(`UPDATE profiles SET full_name = ?, nickname = ?, college = ?, password_hash = ?, updated_at = ? WHERE id = ?`)
           .run(cleanFullName, cleanNickname, cleanCollege, pwHash, nowIso, profileId);
       } else {
-        await db
-          .prepare(
-            `INSERT INTO profiles (id, full_name, nickname, email, college, avatar_url, password_hash, role, is_verified, is_suspended, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, 'student', false, false, ?, ?)`
-          )
-          .run(profileId, cleanFullName, cleanNickname, cleanEmail, cleanCollege, DEFAULT_AVATAR_URL, pwHash, nowIso, nowIso);
+        try {
+          await db
+            .prepare(
+              `INSERT INTO profiles (id, full_name, nickname, email, college, avatar_url, password_hash, role, is_verified, is_suspended, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, 'student', false, false, ?, ?)`
+            )
+            .run(profileId, cleanFullName, cleanNickname, cleanEmail, cleanCollege, DEFAULT_AVATAR_URL, pwHash, nowIso, nowIso);
+        } catch (err) {
+          // Two sign-ups for the same address raced past the check above; the unique index stops the second.
+          if (isUniqueConstraintError(err)) {
+            res.status(409).json({
+              error: 'An account with this email address is already being registered. Check your inbox for the code or sign in.',
+            });
+            return;
+          }
+          throw err;
+        }
       }
 
       const otp = await issueOtp(cleanEmail, 'verify_email');
@@ -581,9 +671,9 @@ export function createApiRouter(): express.Router {
         res.status(400).json({ error: 'Email and 6-digit OTP code are required.' });
         return;
       }
-      const cleanEmail = normalizePlmEmail(email);
-      if (!isValidPlmEmail(cleanEmail) || !/^\d{6}$/.test(code.trim())) {
-        res.status(400).json({ error: 'Enter a valid @plm.edu.ph email and 6-digit numeric OTP code.' });
+      const cleanEmail = normalizeEmail(email);
+      if (!isValidEmail(cleanEmail) || !/^\d{6}$/.test(code.trim())) {
+        res.status(400).json({ error: 'Enter a valid email address and the 6-digit code.' });
         return;
       }
       if (
@@ -658,12 +748,12 @@ export function createApiRouter(): express.Router {
     asyncHandler(async (req, res) => {
       const { email, purpose } = req.body ?? {};
       if (typeof email !== 'string') {
-        res.status(400).json({ error: 'PLM email is required.' });
+        res.status(400).json({ error: 'Email address is required.' });
         return;
       }
-      const cleanEmail = normalizePlmEmail(email);
-      if (!isValidPlmEmail(cleanEmail)) {
-        res.status(400).json({ error: 'Only @plm.edu.ph emails are allowed.' });
+      const cleanEmail = normalizeEmail(email);
+      if (!isValidEmail(cleanEmail)) {
+        res.status(400).json({ error: 'Please enter a valid email address.' });
         return;
       }
       if (
@@ -698,7 +788,7 @@ export function createApiRouter(): express.Router {
           ok: true,
           deliveryMode: env.smtp ? 'smtp' : 'simulated',
           expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
-          message: 'If an eligible @plm.edu.ph account exists, a 6-digit code has been sent.',
+          message: 'If an account with that email exists, a 6-digit code has been sent.',
         });
         return;
       }
@@ -707,7 +797,7 @@ export function createApiRouter(): express.Router {
         ok: true,
         deliveryMode: otp.deliveryMode,
         expiresAt: otp.expiresAt,
-        message: 'If an eligible @plm.edu.ph account exists, a 6-digit code has been sent.',
+        message: 'If an account with that email exists, a 6-digit code has been sent.',
         devOtp: shouldExposeSimulatedOtp(otp.deliveryMode) ? otp.code : undefined,
       });
     })
@@ -721,13 +811,13 @@ export function createApiRouter(): express.Router {
         res.status(400).json({ error: 'Email and password are required.' });
         return;
       }
-      const cleanEmail = normalizePlmEmail(email);
-      if (!isValidPlmEmail(cleanEmail)) {
-        res.status(400).json({ error: 'Sign in requires a valid @plm.edu.ph institutional email.' });
+      const cleanEmail = normalizeEmail(email);
+      if (!isValidEmail(cleanEmail)) {
+        res.status(400).json({ error: 'Please enter a valid email address.' });
         return;
       }
       if (password.length > 128) {
-        res.status(400).json({ error: 'Incorrect @plm.edu.ph email or password.' });
+        res.status(400).json({ error: 'Incorrect email or password.' });
         return;
       }
       const clientIp = getClientIp(req);
@@ -761,7 +851,7 @@ export function createApiRouter(): express.Router {
         );
 
       if (!row || !verifyPassword(password, String(row.password_hash))) {
-        res.status(401).json({ error: 'Incorrect @plm.edu.ph email or password.' });
+        res.status(401).json({ error: 'Incorrect email or password.' });
         return;
       }
       if (row.is_suspended) {
@@ -771,7 +861,7 @@ export function createApiRouter(): express.Router {
       if (!row.is_verified) {
         const otp = await issueOtp(cleanEmail, 'verify_email');
         res.status(403).json({
-          error: 'Your @plm.edu.ph email is not verified yet.',
+          error: 'Your email address is not verified yet. We sent you a new 6-digit code.',
           needsVerification: true,
           email: cleanEmail,
           devOtp: shouldExposeSimulatedOtp(otp.deliveryMode) ? otp.code : undefined,
@@ -792,11 +882,11 @@ export function createApiRouter(): express.Router {
     '/auth/request-reset',
     asyncHandler(async (req, res) => {
       const { email } = req.body ?? {};
-      if (typeof email !== 'string' || !isValidPlmEmail(email)) {
-        res.status(400).json({ error: 'Enter a valid @plm.edu.ph email address.' });
+      if (typeof email !== 'string' || !isValidEmail(email)) {
+        res.status(400).json({ error: 'Please enter a valid email address.' });
         return;
       }
-      const cleanEmail = normalizePlmEmail(email);
+      const cleanEmail = normalizeEmail(email);
       if (
         !(await enforceRateLimit(
           res,
@@ -829,7 +919,7 @@ export function createApiRouter(): express.Router {
           email: cleanEmail,
           deliveryMode: env.smtp ? 'smtp' : 'simulated',
           expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
-          message: 'If an eligible @plm.edu.ph account exists, a 6-digit recovery code has been sent.',
+          message: 'If an account with that email exists, a 6-digit recovery code has been sent.',
         });
         return;
       }
@@ -839,7 +929,7 @@ export function createApiRouter(): express.Router {
         email: cleanEmail,
         deliveryMode: otp.deliveryMode,
         expiresAt: otp.expiresAt,
-        message: 'If an eligible @plm.edu.ph account exists, a 6-digit recovery code has been sent.',
+        message: 'If an account with that email exists, a 6-digit recovery code has been sent.',
         devOtp: shouldExposeSimulatedOtp(otp.deliveryMode) ? otp.code : undefined,
       });
     })
@@ -853,13 +943,14 @@ export function createApiRouter(): express.Router {
         res.status(400).json({ error: 'Email, 6-digit recovery code, and new password are required.' });
         return;
       }
-      const cleanEmail = normalizePlmEmail(email);
-      if (!isValidPlmEmail(cleanEmail) || !/^\d{6}$/.test(code.trim())) {
-        res.status(400).json({ error: 'Enter a valid @plm.edu.ph email and 6-digit recovery code.' });
+      const cleanEmail = normalizeEmail(email);
+      if (!isValidEmail(cleanEmail) || !/^\d{6}$/.test(code.trim())) {
+        res.status(400).json({ error: 'Enter a valid email address and the 6-digit recovery code.' });
         return;
       }
-      if (newPassword.length < 8 || newPassword.length > 128) {
-        res.status(400).json({ error: 'New password must be between 8 and 128 characters.' });
+      const newPasswordProblem = describePasswordIssues(newPassword);
+      if (newPasswordProblem) {
+        res.status(400).json({ error: `New ${newPasswordProblem.charAt(0).toLowerCase()}${newPasswordProblem.slice(1)}` });
         return;
       }
       if (
@@ -1455,7 +1546,7 @@ export function createApiRouter(): express.Router {
         const labelMatches = PLM_BUILDINGS.filter((b) =>
           `${b.selectLabel} ${b.name} ${b.code}`.toLowerCase().includes(q)
         ).map((b) => b.id);
-        const textMatch = `LOWER(i.title || ' ' || i.ticket_id || ' ' || i.landmark || ' ' || i.building || ' ' || i.category || ' ' || i.description) LIKE ? ESCAPE '!'`;
+        const textMatch = `LOWER(i.title || ' ' || i.ticket_id || ' ' || i.landmark || ' ' || i.building || ' ' || i.category || ' ' || COALESCE(i.category_other, '') || ' ' || i.description) LIKE ? ESCAPE '!'`;
         if (labelMatches.length > 0) {
           where.push(`(${textMatch} OR i.building IN (${labelMatches.map(() => '?').join(', ')}))`);
           params.push(like, ...labelMatches);
@@ -1540,14 +1631,15 @@ export function createApiRouter(): express.Router {
       const rankedMatches = rankMatches(
         {
           title: String(row.title),
-          description: String(row.description),
+          // A custom "Other" category name (e.g. "Water Bottle") counts as matching words.
+          description: `${String(row.description)} ${row.category_other ?? ''}`,
           building: String(row.building),
           eventAt: toIso(row.event_at),
         },
         matchCandidates.map((r) => ({
           row: r,
           title: String(r.title),
-          description: String(r.description),
+          description: `${String(r.description)} ${r.category_other ?? ''}`,
           building: String(r.building),
           eventAt: toIso(r.event_at),
         })),
@@ -1638,6 +1730,7 @@ export function createApiRouter(): express.Router {
         type,
         title,
         category,
+        categoryOther,
         building,
         floor,
         landmark,
@@ -1667,8 +1760,9 @@ export function createApiRouter(): express.Router {
         res.status(400).json({ error: 'Item name must be between 2 and 120 characters.' });
         return;
       }
-      if (typeof category !== 'string' || !(ITEM_CATEGORIES as readonly string[]).includes(category)) {
-        res.status(400).json({ error: 'Please select a valid item category.' });
+      const categoryCheck = resolveItemCategory(category, categoryOther);
+      if (!categoryCheck.ok) {
+        res.status(400).json({ error: categoryCheck.error });
         return;
       }
       if (typeof description !== 'string' || description.trim().length < 4 || description.trim().length > 2000) {
@@ -1676,17 +1770,18 @@ export function createApiRouter(): express.Router {
         return;
       }
 
-      const bld = getBuildingByCodeOrName(typeof building === 'string' ? building : 'GV');
-      const cleanFloor =
-        typeof floor === 'string' && floor.trim()
-          ? floor.trim().slice(0, 40)
-          : bld.isMultiStory
-            ? 'Ground Floor'
-            : null;
+      const locationCheck = resolveItemLocation({ building, floor, pinX, pinY });
+      if (!locationCheck.ok) {
+        res.status(400).json({ error: locationCheck.error });
+        return;
+      }
+      const bld = locationCheck.building;
+      const cleanFloor = locationCheck.floor;
       const cleanLandmark =
         typeof landmark === 'string' && landmark.trim() ? landmark.trim().slice(0, 140) : bld.selectLabel;
-      const cleanPinX = typeof pinX === 'number' && Number.isFinite(pinX) && pinX >= 0 && pinX <= 100 ? pinX : bld.pinX;
-      const cleanPinY = typeof pinY === 'number' && Number.isFinite(pinY) && pinY >= 0 && pinY <= 100 ? pinY : bld.pinY;
+      const cleanPinX = locationCheck.pinX;
+      const cleanPinY = locationCheck.pinY;
+      const cleanCategoryOther = categoryCheck.categoryOther;
       const cleanEventAt =
         typeof eventAt === 'string' && !Number.isNaN(Date.parse(eventAt))
           ? new Date(eventAt).toISOString()
@@ -1754,12 +1849,12 @@ export function createApiRouter(): express.Router {
       await withTransaction(async () => {
         const insertStmt = db.prepare(
           `INSERT INTO items (
-            id, ticket_id, user_id, type, status, title, category, building, floor, landmark,
+            id, ticket_id, user_id, type, status, title, category, category_other, building, floor, landmark,
             pin_x, pin_y, event_at, description, distinguishing_details, custody,
             desk_location, handover_notes, id_printed_name, id_name_mask, security_question,
             photo_url, preview_photo_url, photo_storage_path, preview_storage_path,
             is_privacy_blurred, auto_archives_at, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         );
 
         let created = false;
@@ -1774,6 +1869,7 @@ export function createApiRouter(): express.Router {
               status,
               title.trim(),
               category,
+              cleanCategoryOther,
               bld.id,
               cleanFloor,
               cleanLandmark,
@@ -1844,7 +1940,7 @@ export function createApiRouter(): express.Router {
         const sinceIso = new Date(Date.now() - 60 * 86400000).toISOString();
         const candidates = await db
           .prepare(
-            `SELECT i.id, i.ticket_id, i.title, i.description, i.building, i.event_at, i.user_id,
+            `SELECT i.id, i.ticket_id, i.title, i.description, i.category_other, i.building, i.event_at, i.user_id,
                     u.notif_smart_alerts AS owner_wants_alerts
              FROM items i
              JOIN profiles u ON u.id = i.user_id
@@ -1857,7 +1953,7 @@ export function createApiRouter(): express.Router {
         const ranked = rankMatches(
           {
             title: String(title ?? ''),
-            description: String(description ?? ''),
+            description: `${String(description ?? '')} ${cleanCategoryOther ?? ''}`,
             building: bld.id,
             eventAt: typeof eventAt === 'string' ? eventAt : nowIso,
           },
@@ -1866,7 +1962,7 @@ export function createApiRouter(): express.Router {
             userId: String(c.user_id),
             wantsAlerts: Boolean(c.owner_wants_alerts),
             title: String(c.title),
-            description: String(c.description),
+            description: `${String(c.description)} ${c.category_other ? String(c.category_other) : ''}`,
             building: String(c.building),
             eventAt: toIso(c.event_at),
           }))
@@ -1944,6 +2040,7 @@ export function createApiRouter(): express.Router {
         handoverNotes,
         title,
         category,
+        categoryOther,
         building,
         floor,
         landmark,
@@ -2100,28 +2197,49 @@ export function createApiRouter(): express.Router {
 
         const nextTitle =
           typeof title === 'string' && title.trim().length >= 2 ? title.trim().slice(0, 120) : String(existing.title);
-        const nextCategory =
-          typeof category === 'string' && (ITEM_CATEGORIES as readonly string[]).includes(category)
-            ? category
-            : String(existing.category);
-        const bld = typeof building === 'string' ? getBuildingByCodeOrName(building) : null;
-        const nextBuilding = bld ? bld.id : getBuildingByCodeOrName(String(existing.building)).id;
-        const nextFloor =
-          floor === null
-            ? null
-            : typeof floor === 'string'
-              ? floor.trim().slice(0, 40) || null
-              : existing.floor
-                ? String(existing.floor)
-                : null;
+        const categoryCheck =
+          category === undefined
+            ? resolveItemCategory(
+                String(existing.category),
+                categoryOther === undefined ? existing.category_other : categoryOther
+              )
+            : resolveItemCategory(category, categoryOther);
+        if (!categoryCheck.ok) {
+          res.status(400).json({ error: categoryCheck.error });
+          return;
+        }
+        const nextCategory = categoryCheck.category;
+        const nextCategoryOther = categoryCheck.categoryOther;
+        const locationChanged = building !== undefined || floor !== undefined || pinX !== undefined || pinY !== undefined;
+        let nextBuilding = getBuildingByCodeOrName(String(existing.building)).id;
+        let nextFloor: string | null = existing.floor ? String(existing.floor) : null;
+        let nextPinX = Number(existing.pin_x);
+        let nextPinY = Number(existing.pin_y);
+        if (locationChanged) {
+          const locationCheck = resolveItemLocation({
+            building: building === undefined ? String(existing.building) : building,
+            floor: floor === undefined ? existing.floor : floor,
+            strictFloor: floor !== undefined,
+            pinX: pinX === undefined ? Number(existing.pin_x) : pinX,
+            pinY: pinY === undefined ? Number(existing.pin_y) : pinY,
+          });
+          if (!locationCheck.ok) {
+            res.status(400).json({ error: locationCheck.error });
+            return;
+          }
+          nextBuilding = locationCheck.building.id;
+          nextFloor = locationCheck.floor;
+          nextPinX = locationCheck.pinX;
+          nextPinY = locationCheck.pinY;
+        }
+        const buildingChanged = nextBuilding !== getBuildingByCodeOrName(String(existing.building)).id;
+        // An old landmark describes the old building, so it is not carried over to a new one.
         const nextLandmark =
           typeof landmark === 'string' && landmark.trim()
             ? landmark.trim().slice(0, 140)
-            : String(existing.landmark);
-        const nextPinX =
-          typeof pinX === 'number' && Number.isFinite(pinX) && pinX >= 0 && pinX <= 100 ? pinX : Number(existing.pin_x);
-        const nextPinY =
-          typeof pinY === 'number' && Number.isFinite(pinY) && pinY >= 0 && pinY <= 100 ? pinY : Number(existing.pin_y);
+            : buildingChanged
+              ? getBuildingByCodeOrName(nextBuilding).selectLabel
+              : String(existing.landmark);
         const nextEventAt =
           typeof eventAt === 'string' && !Number.isNaN(Date.parse(eventAt))
             ? new Date(eventAt).toISOString()
@@ -2240,6 +2358,7 @@ export function createApiRouter(): express.Router {
               `UPDATE items SET
                 title = ?,
                 category = ?,
+                category_other = ?,
                 building = ?,
                 floor = ?,
                 landmark = ?,
@@ -2264,6 +2383,7 @@ export function createApiRouter(): express.Router {
             .run(
               nextTitle,
               nextCategory,
+              nextCategoryOther,
               nextBuilding,
               nextFloor,
               nextLandmark,
@@ -2531,6 +2651,8 @@ export function createApiRouter(): express.Router {
             i.ticket_id,
             i.user_id AS item_poster_id,
             i.title AS item_title,
+            i.category AS item_category,
+            i.category_other AS item_category_other,
             i.building AS item_building,
             i.landmark AS item_landmark,
             i.photo_url AS item_photo_url,
@@ -2582,6 +2704,10 @@ export function createApiRouter(): express.Router {
           itemId,
           ticketId: String(r.ticket_id),
           itemTitle: String(r.item_title),
+          itemCategoryLabel: getCategoryDisplayLabel(
+            String(r.item_category ?? ''),
+            r.item_category_other ? String(r.item_category_other) : null
+          ),
           itemBuilding: bld.code,
           itemBuildingLabel: bld.selectLabel,
           itemLandmark: String(r.item_landmark),
@@ -2592,6 +2718,10 @@ export function createApiRouter(): express.Router {
           kind,
           isOwner: viewerIsOwner,
           status: String(r.status),
+          finderVerifiedAt: r.finder_verified_at ? toIso(r.finder_verified_at) : null,
+          approvedAt: r.approved_at ? toIso(r.approved_at) : null,
+          rejectedAt: r.rejected_at ? toIso(r.rejected_at) : null,
+          returnedAt: r.returned_at ? toIso(r.returned_at) : null,
           custody: r.custody ? String(r.custody) : null,
           deskLocation: r.desk_location ? String(r.desk_location) : null,
           handoverPin: getVisibleHandoverPin({
@@ -2782,7 +2912,7 @@ export function createApiRouter(): express.Router {
         String(item.user_id),
         'verification_pending',
         `New ownership claim on ${String(item.title)}`,
-        `@${user.nickname} • ${user.college} answered your security question for ${String(item.ticket_id)}.`,
+        `@${user.nickname} • ${user.college} answered your security question for ${String(item.ticket_id)}. Open Messages to verify or reject the answer; a moderator gives final approval.`,
         '/messages'
       );
 
@@ -2821,7 +2951,7 @@ export function createApiRouter(): express.Router {
         return;
       }
       if (String(item.user_id) === user.id) {
-        res.status(400).json({ error: 'You cannot submit a found match on your own lost post.' });
+        res.status(403).json({ error: 'You cannot submit a found match on your own lost post.' });
         return;
       }
       if (item.status !== 'missing' && item.status !== 'verification_pending') {
@@ -2966,12 +3096,31 @@ export function createApiRouter(): express.Router {
         res.status(404).json({ error: 'Claim not found.' });
         return;
       }
-      if (String(claim.item_owner_id) !== user.id && user.role !== 'moderator') {
-        res.status(403).json({ error: 'Only the post author can approve, decline, or revoke this verification.' });
+      const { decision } = req.body ?? {};
+      const isClaimant = String(claim.claimant_user_id) === user.id;
+      const isPoster = String(claim.item_owner_id) === user.id;
+      const isModerator = user.role === 'moderator';
+      const isOwnershipClaim = String(claim.kind) !== 'found_match';
+      // Nobody decides their own claim, whatever their role.
+      if (isClaimant) {
+        res.status(403).json({ error: 'You cannot approve or reject your own claim.' });
+        return;
+      }
+      if (!isPoster && !isModerator) {
+        res.status(403).json({ error: 'Only the item owner or a moderator can decide this claim.' });
+        return;
+      }
+      // A claim on a FOUND post is decided against the finder's own report, so the finder may verify the
+      // claimant's answer but final approval comes from a moderator who is neither the finder nor the claimant.
+      // On a LOST post the poster is the owner, so the owner approves the finder's match.
+      if (decision === 'approve' && isOwnershipClaim && (isPoster || !isModerator)) {
+        res.status(403).json({
+          error:
+            'The finder cannot approve an ownership claim alone. Mark the answer as verified and a PLMahanap moderator will give final approval.',
+        });
         return;
       }
 
-      const { decision } = req.body ?? {};
       const nowIso = new Date().toISOString();
       const itemId = String(claim.item_id);
       const participants = resolveClaimParticipants(
@@ -2979,6 +3128,59 @@ export function createApiRouter(): express.Router {
         String(claim.item_owner_id),
         String(claim.claimant_user_id)
       );
+
+      if (decision === 'verify') {
+        if (!isOwnershipClaim || !isPoster) {
+          res.status(403).json({ error: 'Only the finder can verify an ownership claim on their found post.' });
+          return;
+        }
+        if (claim.status !== 'pending') {
+          res.status(409).json({ error: 'Only a pending claim can be verified.' });
+          return;
+        }
+        if (claim.finder_verified_at) {
+          res.json({ ok: true, status: 'pending', finderVerified: true });
+          return;
+        }
+        const verifyRes = await db
+          .prepare(
+            `UPDATE claims SET finder_verified_at = ?, finder_verified_by_user_id = ?, updated_at = ?
+             WHERE id = ? AND status = 'pending' AND finder_verified_at IS NULL`
+          )
+          .run(nowIso, user.id, nowIso, claimId);
+        if (verifyRes.changes === 0) {
+          res.status(409).json({ error: 'This claim state changed concurrently.' });
+          return;
+        }
+        await recordAuditLog({
+          actorUserId: user.id,
+          action: 'claim_finder_verified',
+          entityType: 'claim',
+          entityId: claimId,
+          metadata: { itemId },
+        });
+        const mods = await db
+          .prepare(`SELECT id FROM profiles WHERE role = 'moderator' AND is_suspended = false AND id NOT IN (?, ?)`)
+          .all<{ id: string }>(user.id, String(claim.claimant_user_id));
+        for (const m of mods) {
+          await createNotification(
+            String(m.id),
+            'moderation',
+            `Claim ready for approval: ${String(claim.ticket_id)}`,
+            `The finder verified claim ${String(claim.claim_code)} for ${String(claim.item_title)}. Review and approve or reject it.`,
+            '/admin'
+          );
+        }
+        await createNotification(
+          String(claim.claimant_user_id),
+          'verification_pending',
+          `Finder verified your answer for ${String(claim.item_title)}`,
+          `A PLMahanap moderator will now review claim ${String(claim.claim_code)} and give final approval.`,
+          '/my-claims'
+        );
+        res.json({ ok: true, status: 'pending', finderVerified: true });
+        return;
+      }
 
       if (decision === 'approve') {
         if (claim.item_status === 'returned' || claim.item_status === 'closed' || claim.item_status === 'archived') {
@@ -3011,10 +3213,11 @@ export function createApiRouter(): express.Router {
             const claimRes = await db
               .prepare(
                 `UPDATE claims
-                 SET status = 'approved', handover_pin_hash = ?, handover_pin_encrypted = ?, pin_attempts = 0, updated_at = ?
+                 SET status = 'approved', handover_pin_hash = ?, handover_pin_encrypted = ?, pin_attempts = 0,
+                     approved_at = ?, approved_by_user_id = ?, rejected_at = NULL, rejected_by_user_id = NULL, updated_at = ?
                  WHERE id = ? AND status IN ('pending', 'revoked')`
               )
-              .run(pinHash, pinEncrypted, nowIso, claimId);
+              .run(pinHash, pinEncrypted, nowIso, user.id, nowIso, claimId);
             if (claimRes.changes === 0) {
               conflictMessage = 'This claim state changed concurrently.';
               return;
@@ -3095,6 +3298,15 @@ export function createApiRouter(): express.Router {
             `Your 4-digit Handover PIN is ready in Messages and My Claims for ${String(claim.ticket_id)}.`,
             '/messages'
           );
+          if (String(claim.item_owner_id) !== user.id) {
+            await createNotification(
+              String(claim.item_owner_id),
+              'claim_approved',
+              `Claim approved for ${String(claim.item_title)}`,
+              `A moderator approved claim ${String(claim.claim_code)}. Meet the owner, then enter their Handover PIN in Messages to mark the item Returned.`,
+              '/messages'
+            );
+          }
         }
 
         res.json({
@@ -3114,13 +3326,22 @@ export function createApiRouter(): express.Router {
           res.status(409).json({ error: 'Use Revoke Approval to cancel an approved handover meetup.' });
           return;
         }
+        if (claim.status !== 'pending' && claim.status !== 'revoked') {
+          res.status(409).json({ error: 'This claim has already been decided.' });
+          return;
+        }
+        if (decision === 'not_my_item' && isOwnershipClaim) {
+          res.status(400).json({ error: 'Use Reject for an ownership claim.' });
+          return;
+        }
         const nextStatus = decision === 'not_my_item' ? 'not_my_item' : 'declined';
         await withTransaction(async () => {
           await db
             .prepare(
-              `UPDATE claims SET status = ?, handover_pin_hash = NULL, handover_pin_encrypted = NULL, pin_attempts = 0, updated_at = ? WHERE id = ?`
+              `UPDATE claims SET status = ?, handover_pin_hash = NULL, handover_pin_encrypted = NULL, pin_attempts = 0,
+                 rejected_at = ?, rejected_by_user_id = ?, updated_at = ? WHERE id = ?`
             )
-            .run(nextStatus, nowIso, claimId);
+            .run(nextStatus, nowIso, user.id, nowIso, claimId);
           const otherPending = await db
             .prepare(`SELECT id FROM claims WHERE item_id = ? AND id != ? AND status = 'pending' LIMIT 1`)
             .get<{ id: string }>(itemId, claimId);
@@ -3143,7 +3364,7 @@ export function createApiRouter(): express.Router {
               : `Claim not accepted for ${String(claim.item_title)}`,
             String(claim.kind) === 'found_match'
               ? `The owner says the item you submitted for ${String(claim.ticket_id)} is not theirs. Thank you for helping!`
-              : `The finder could not verify your answer for ${String(claim.ticket_id)}. If you believe this is your item, message the finder or report it to a moderator.`,
+              : `Your claim for ${String(claim.ticket_id)} was not approved. If you believe this is your item, message the finder or report it to a moderator.`,
             `/items/${String(claim.ticket_id)}`
           );
         });
@@ -3311,10 +3532,10 @@ export function createApiRouter(): express.Router {
       await withTransaction(async () => {
         const claimDone = await db
           .prepare(
-            `UPDATE claims SET status = 'returned', handover_pin_hash = NULL, handover_pin_encrypted = NULL, updated_at = ?
+            `UPDATE claims SET status = 'returned', handover_pin_hash = NULL, handover_pin_encrypted = NULL, returned_at = ?, updated_at = ?
              WHERE id = ? AND status = 'approved' AND handover_pin_hash IS NOT NULL`
           )
-          .run(meta.pickedUpAtIso, claimId);
+          .run(meta.pickedUpAtIso, meta.pickedUpAtIso, claimId);
         if (claimDone.changes === 0) {
           completedConcurrently = true;
           return;
@@ -3382,6 +3603,8 @@ export function createApiRouter(): express.Router {
             t.*,
             i.ticket_id,
             i.title AS item_title,
+            i.category AS item_category,
+            i.category_other AS item_category_other,
             i.type AS item_type,
             i.building AS item_building,
             i.floor AS item_floor,
@@ -3393,6 +3616,7 @@ export function createApiRouter(): express.Router {
             c.claim_code,
             c.kind AS claim_kind,
             c.status AS claim_status,
+            c.finder_verified_at AS claim_finder_verified_at,
             c.security_answer,
             c.proof_photo_url,
             c.custody AS claim_custody,
@@ -3453,13 +3677,26 @@ export function createApiRouter(): express.Router {
           itemId,
           ticketId: String(r.ticket_id),
           itemTitle: String(r.item_title),
+          itemCategoryLabel: getCategoryDisplayLabel(
+            String(r.item_category ?? ''),
+            r.item_category_other ? String(r.item_category_other) : null
+          ),
           itemType: String(r.item_type),
-          itemLocation: `${bld.selectLabel}${r.item_floor ? ', ' + String(r.item_floor) : ''} · ${String(r.item_landmark)}`,
+          itemLocation: [
+            bld.selectLabel + (r.item_floor ? ', ' + String(r.item_floor) : ''),
+            getDistinctLandmark(bld.code, r.item_landmark ? String(r.item_landmark) : ''),
+          ]
+            .filter(Boolean)
+            .join(' · '),
           itemPhotoUrl: itemPhoto,
           itemStatus,
           isOwner: isUserOwner,
           isFinder: !isUserOwner,
-          canApproveClaim: itemPosterId === user.id,
+          // On a LOST post the poster is the owner and confirms the finder's match. On a FOUND post the poster
+          // is the finder: they may only verify the answer or reject; a moderator gives final approval.
+          canApproveClaim: itemPosterId === user.id && String(r.claim_kind || 'ownership_claim') === 'found_match',
+          canVerifyClaim: itemPosterId === user.id && String(r.claim_kind || 'ownership_claim') !== 'found_match',
+          finderVerifiedAt: r.claim_finder_verified_at ? toIso(r.claim_finder_verified_at) : null,
           claimId,
           claimCode: r.claim_code ? String(r.claim_code) : null,
           claimKind: r.claim_kind ? String(r.claim_kind) : 'ownership_claim',
@@ -3862,9 +4099,45 @@ export function createApiRouter(): express.Router {
         )
         .all<Record<string, unknown>>();
 
+      // Ownership claims on FOUND posts need a moderator's final approval (the finder can only verify).
+      const pendingClaimRows = await db
+        .prepare(
+          `SELECT c.id, c.claim_code, c.security_answer, c.finder_verified_at, c.created_at, c.claimant_user_id,
+                  i.ticket_id, i.title AS item_title, i.category, i.category_other, i.security_question, i.custody AS item_custody,
+                  i.user_id AS finder_user_id,
+                  cu.nickname AS claimant_nickname, cu.college AS claimant_college,
+                  fu.nickname AS finder_nickname, fu.college AS finder_college
+           FROM claims c
+           JOIN items i ON i.id = c.item_id
+           JOIN profiles cu ON cu.id = c.claimant_user_id
+           JOIN profiles fu ON fu.id = i.user_id
+           WHERE c.kind = 'ownership_claim' AND c.status = 'pending'
+             AND i.status NOT IN ('returned', 'closed', 'archived', 'claim_approved')
+           ORDER BY c.finder_verified_at IS NULL, c.created_at ASC
+           LIMIT 100`
+        )
+        .all<Record<string, unknown>>();
+      const pendingClaims = pendingClaimRows.map((c) => ({
+        id: String(c.id),
+        claimCode: String(c.claim_code),
+        ticketId: String(c.ticket_id),
+        itemTitle: String(c.item_title),
+        itemCategoryLabel: getCategoryDisplayLabel(String(c.category), c.category_other ? String(c.category_other) : null),
+        securityQuestion: c.security_question ? String(c.security_question) : null,
+        securityAnswer: c.security_answer ? String(c.security_answer) : null,
+        custody: c.item_custody ? String(c.item_custody) : null,
+        claimantHandle: `@${String(c.claimant_nickname)} • ${String(c.claimant_college)}`,
+        finderHandle: `@${String(c.finder_nickname)} • ${String(c.finder_college)}`,
+        finderVerifiedAt: c.finder_verified_at ? toIso(c.finder_verified_at) : null,
+        // A moderator never decides a claim they are part of.
+        canDecide: String(c.claimant_user_id) !== user.id && String(c.finder_user_id) !== user.id,
+        createdAt: toIso(c.created_at),
+      }));
+
       res.json({
         analytics,
         moderationReports,
+        pendingClaims,
         dropOffLogs: items,
         custodyLogs: custodyLogsRaw.map((cl) => ({
           id: String(cl.id),

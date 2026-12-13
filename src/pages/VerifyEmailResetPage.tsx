@@ -3,6 +3,9 @@ import { ArrowLeft, CheckCircle2, KeyRound, Lock, Mail, MailCheck, RefreshCw, Sh
 import { apiFetch } from '../api/client.ts';
 import { useAuth, type ClientUser } from '../context/AuthContext.tsx';
 import { useRouter } from '../context/RouterContext.tsx';
+import { clearRegistrationDraft } from '../context/registrationDraft.ts';
+import { PasswordChecklist } from '../components/PasswordChecklist.tsx';
+import { getPasswordIssues } from '../shared/password.ts';
 
 export function VerifyEmailResetPage() {
   const { navigate, getParam, hash } = useRouter();
@@ -64,7 +67,7 @@ export function VerifyEmailResetPage() {
     setOtpError(null);
     const code = digits.join('');
     if (!otpEmail.trim()) {
-      setOtpError('Enter the @plm.edu.ph email you registered with.');
+      setOtpError('Enter the email address you registered with.');
       return;
     }
     if (code.length !== 6) {
@@ -78,6 +81,7 @@ export function VerifyEmailResetPage() {
         body: JSON.stringify({ email: otpEmail, code }),
       });
       setPendingOtpContext(null, null);
+      clearRegistrationDraft();
       setUserDirect(res.user);
       await refreshMe();
       navigate('/browse');
@@ -92,7 +96,7 @@ export function VerifyEmailResetPage() {
     setOtpError(null);
     setOtpToast(null);
     if (!otpEmail.trim()) {
-      setOtpError('Enter your @plm.edu.ph email first.');
+      setOtpError('Enter your email address first.');
       return;
     }
     try {
@@ -123,7 +127,7 @@ export function VerifyEmailResetPage() {
       setResetSentHint(
         res.devOtp
           ? `6-digit recovery code sent (Preview OTP: ${res.devOtp}).`
-          : res.message || 'If that @plm.edu.ph address is registered, a 6-digit recovery code has been sent.'
+          : res.message || 'If that email address is registered, a 6-digit recovery code has been sent.'
       );
     } catch (err) {
       setResetError(err instanceof Error ? err.message : 'Failed to send recovery code.');
@@ -134,6 +138,11 @@ export function VerifyEmailResetPage() {
     e.preventDefault();
     setResetError(null);
     setResetConfirm(false);
+    const issues = getPasswordIssues(newPassword);
+    if (issues.length) {
+      setResetError(`Your new password still needs: ${issues.join(', ').toLowerCase()}.`);
+      return;
+    }
     setResetSubmitting(true);
     try {
       await apiFetch('/api/auth/reset-password', {
@@ -173,13 +182,13 @@ export function VerifyEmailResetPage() {
 
         <div className="relative z-10 space-y-4 max-w-md">
           <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-accent text-on-accent font-label text-label-md">
-            Institutional Verification
+            Email Verification
           </span>
           <h1 className="font-headline text-headline-lg-mobile lg:text-headline-lg text-balance">
-            Verify Your @plm.edu.ph Email.
+            Verify Your Email Address.
           </h1>
           <p className="font-body text-body-lg opacity-90 text-pretty">
-            Confirming your institutional email protects fellow PLMatchers by unlocking unblurred photos, direct chat,
+            Confirming your email protects the PLMahanap community by unlocking unblurred photos, direct chat,
             and ownership verification.
           </p>
         </div>
@@ -229,13 +238,13 @@ export function VerifyEmailResetPage() {
               <div>
                 <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-found-container text-on-found-container font-label text-label-sm mb-2">
                   <MailCheck className="w-3.5 h-3.5" />
-                  <span>Step 2 of 2 • @plm.edu.ph Confirmation</span>
+                  <span>Step 2 of 2 • Email Confirmation</span>
                 </div>
                 <h2 className="font-headline text-headline-md text-on-surface">Enter 6-digit verification code</h2>
                 <p className="font-body text-body-md text-on-surface-muted mt-1">
                   We sent a 6-digit OTP to{' '}
                   <span className="font-mono text-on-surface font-medium">
-                    {otpEmail || 'your @plm.edu.ph email'}
+                    {otpEmail || 'your email address'}
                   </span>
                   . Enter it below to activate your account.
                 </p>
@@ -243,13 +252,13 @@ export function VerifyEmailResetPage() {
 
               {!pendingVerifyEmail && (
                 <label className="flex flex-col gap-1.5">
-                  <span className="font-label text-label-md text-on-surface">Registered @plm.edu.ph Email</span>
+                  <span className="font-label text-label-md text-on-surface">Registered Email Address</span>
                   <input
                     type="email"
                     required
                     value={otpEmail}
                     onChange={(e) => setOtpEmail(e.target.value)}
-                    placeholder="mcsantos2023@plm.edu.ph"
+                    placeholder="you@gmail.com"
                     className="w-full px-3.5 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface"
                   />
                 </label>
@@ -338,7 +347,7 @@ export function VerifyEmailResetPage() {
                 </div>
                 <h2 className="font-headline text-headline-md text-on-surface">Reset your password</h2>
                 <p className="font-body text-body-md text-on-surface-muted mt-1">
-                  Enter your registered @plm.edu.ph email to receive a 6-digit recovery code and set a new password.
+                  Enter your registered email address to receive a 6-digit recovery code and set a new password.
                 </p>
               </div>
 
@@ -349,7 +358,7 @@ export function VerifyEmailResetPage() {
               )}
 
               <label className="flex flex-col gap-1.5">
-                <span className="font-label text-label-md text-on-surface">PLM Institutional Email</span>
+                <span className="font-label text-label-md text-on-surface">Email Address</span>
                 <div className="flex gap-2">
                   <div className="relative flex-1 flex items-center">
                     <span aria-hidden="true" className="absolute left-3.5 text-on-surface-muted pointer-events-none">
@@ -360,7 +369,7 @@ export function VerifyEmailResetPage() {
                       required
                       value={resetEmail}
                       onChange={(e) => setResetEmail(e.target.value)}
-                      placeholder="mcsantos2023@plm.edu.ph"
+                      placeholder="you@gmail.com"
                       className="w-full pl-10 pr-3.5 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none"
                     />
                   </div>
@@ -396,13 +405,17 @@ export function VerifyEmailResetPage() {
                     type="password"
                     required
                     minLength={8}
+                    maxLength={128}
+                    autoComplete="new-password"
+                    aria-describedby="reset-password-rules"
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="Minimum 8 characters"
+                    placeholder="Create a strong password"
                     className="w-full px-3.5 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none"
                   />
                 </label>
               </div>
+              {newPassword && <PasswordChecklist id="reset-password-rules" password={newPassword} />}
 
               <button
                 type="submit"
@@ -446,11 +459,12 @@ export function VerifyEmailResetPage() {
               href="/register"
               onClick={(e) => {
                 e.preventDefault();
+                // The registration form restores the saved draft, so nothing has to be retyped.
                 navigate('/register');
               }}
               className="font-label text-label-md text-primary hover:underline"
             >
-              Edit Registration
+              Edit Registration Details
             </a>
           </div>
         </div>

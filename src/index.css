@@ -147,3 +147,45 @@
     border-radius: 8px;
   }
 }
+
+/*
+ * One consistent look for every dropdown. Left unlayered on purpose so it wins over the padding
+ * utilities on each <select> (the chevron needs room) while colours and borders still come from them.
+ */
+select:not([multiple]) {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%230B192C' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  background-size: 1rem 1rem;
+  padding-right: 2.5rem;
+  min-height: 2.25rem;
+  cursor: pointer;
+  text-overflow: ellipsis;
+  transition: border-color 150ms ease-out, box-shadow 150ms ease-out;
+}
+
+select:not([multiple]):hover:not(:disabled) {
+  border-color: var(--color-primary);
+}
+
+select:not([multiple]):focus-visible {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px rgb(11 25 44 / 0.18);
+}
+
+select:not([multiple]):disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+select option {
+  color: #0B192C;
+  background-color: #ffffff;
+}
+
+select option:disabled {
+  color: #94A3B8;
+}

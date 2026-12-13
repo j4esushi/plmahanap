@@ -48,19 +48,19 @@ export const PLM_BUILDINGS: readonly PlmBuilding[] = [
     name: 'PLM FACADE',
     selectLabel: 'PLM FACADE',
     isMultiStory: true,
-    pinX: 50,
-    pinY: 50,
-    coordsVerified: false,
+    pinX: 24,
+    pinY: 87,
+    coordsVerified: true,
   },
   {
     id: 'UAC',
     code: 'UAC',
     name: 'UNIV. ACTIVITY CENTER (UAC)',
     selectLabel: 'UNIV. ACTIVITY CENTER (UAC)',
-    isMultiStory: true,
-    pinX: 50,
-    pinY: 50,
-    coordsVerified: false,
+    isMultiStory: false,
+    pinX: 33,
+    pinY: 77,
+    coordsVerified: true,
   },
   {
     id: 'RAJAH_SULAYMAN_GYM',
@@ -78,9 +78,9 @@ export const PLM_BUILDINGS: readonly PlmBuilding[] = [
     name: 'GUSALING EJERCITO (GEE)',
     selectLabel: 'GUSALING EJERCITO (GEE)',
     isMultiStory: true,
-    pinX: 50,
-    pinY: 50,
-    coordsVerified: false,
+    pinX: 22.5,
+    pinY: 55,
+    coordsVerified: true,
   },
   {
     id: 'TB',
@@ -88,9 +88,9 @@ export const PLM_BUILDINGS: readonly PlmBuilding[] = [
     name: 'TANGHALANG BAYAN (TB)',
     selectLabel: 'TANGHALANG BAYAN (TB)',
     isMultiStory: false,
-    pinX: 50,
-    pinY: 50,
-    coordsVerified: false,
+    pinX: 46,
+    pinY: 64,
+    coordsVerified: true,
   },
   {
     id: 'GL',
@@ -108,9 +108,9 @@ export const PLM_BUILDINGS: readonly PlmBuilding[] = [
     name: 'UNIVERSITY CHAPEL',
     selectLabel: 'UNIVERSITY CHAPEL',
     isMultiStory: false,
-    pinX: 50,
-    pinY: 50,
-    coordsVerified: false,
+    pinX: 23,
+    pinY: 21,
+    coordsVerified: true,
   },
   {
     id: 'GA',
@@ -168,9 +168,9 @@ export const PLM_BUILDINGS: readonly PlmBuilding[] = [
     name: 'GAZEBO (1 - 20)',
     selectLabel: 'GAZEBO (1 - 20)',
     isMultiStory: false,
-    pinX: 50,
-    pinY: 50,
-    coordsVerified: false,
+    pinX: 56,
+    pinY: 32,
+    coordsVerified: true,
   },
   {
     id: 'GCA',
@@ -178,9 +178,9 @@ export const PLM_BUILDINGS: readonly PlmBuilding[] = [
     name: 'GUSALING CORAZON AQUINO (GCA)',
     selectLabel: 'GUSALING CORAZON AQUINO (GCA)',
     isMultiStory: true,
-    pinX: 50,
-    pinY: 50,
-    coordsVerified: false,
+    pinX: 45,
+    pinY: 95,
+    coordsVerified: true,
   },
   {
     id: 'GB',
@@ -198,9 +198,9 @@ export const PLM_BUILDINGS: readonly PlmBuilding[] = [
     name: 'PLM FIELD',
     selectLabel: 'PLM FIELD',
     isMultiStory: false,
-    pinX: 50,
-    pinY: 50,
-    coordsVerified: false,
+    pinX: 56,
+    pinY: 51,
+    coordsVerified: true,
   },
 ] as const;
 
@@ -269,9 +269,29 @@ export const ITEM_CATEGORIES = [
   'Wallets & Bags',
   'Books & Notes',
   'Accessories',
+  'Other',
 ] as const;
 
 export type ItemCategory = (typeof ITEM_CATEGORIES)[number];
+
+/** Category whose items carry a person-entered category name in `category_other`. */
+export const OTHER_CATEGORY = 'Other';
+export const CATEGORY_OTHER_MIN = 2;
+export const CATEGORY_OTHER_MAX = 60;
+
+/** Cleans the "Please specify" text: trims, collapses spaces; null when not usable. */
+export function normalizeCategoryOther(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const clean = value.replace(/\s+/g, ' ').trim();
+  if (clean.length < CATEGORY_OTHER_MIN || clean.length > CATEGORY_OTHER_MAX) return null;
+  return clean;
+}
+
+/** What to show for an item's category: the specified name for "Other", else the category itself. */
+export function getCategoryDisplayLabel(category: string, categoryOther?: string | null): string {
+  if (category === OTHER_CATEGORY) return categoryOther?.trim() || OTHER_CATEGORY;
+  return category;
+}
 
 export const DESK_LOCATIONS = ['Lost & Found Desk'] as const;
 
@@ -290,6 +310,76 @@ export const SAFE_MEETUP_CHIPS = [
   { label: 'UNIVERSITY CANTEEN', message: 'Can we meet at UNIVERSITY CANTEEN?' },
   { label: 'PLM FACADE', message: 'Can we meet near PLM FACADE?' },
 ] as const;
+
+/**
+ * Clickable area of each location on the campus map image (percent of width/height),
+ * traced from the labelled buildings on CAMPUS_MAP_ASSET_PATH. Used to keep the dropdown,
+ * the marker and the saved location in step.
+ */
+export const BUILDING_MAP_ZONES: Readonly<Record<string, { x1: number; y1: number; x2: number; y2: number }>> = {
+  CHAPEL: { x1: 18, y1: 13, x2: 30, y2: 31 },
+  GA: { x1: 12.5, y1: 35, x2: 17.5, y2: 85 },
+  GEE: { x1: 17.5, y1: 32, x2: 27.5, y2: 78 },
+  PLM_FACADE: { x1: 17, y1: 78, x2: 30, y2: 95 },
+  UAC: { x1: 26, y1: 66, x2: 41.5, y2: 90 },
+  TB: { x1: 39, y1: 54, x2: 52.5, y2: 74 },
+  PLM_FIELD: { x1: 40, y1: 34, x2: 71, y2: 72 },
+  GAZEBO: { x1: 41, y1: 29, x2: 71, y2: 36 },
+  JAA: { x1: 49.5, y1: 13, x2: 52.5, y2: 20 },
+  GL: { x1: 52, y1: 7, x2: 72, y2: 25 },
+  RAJAH_SULAYMAN_GYM: { x1: 72, y1: 6, x2: 87, y2: 28 },
+  GB: { x1: 78, y1: 29, x2: 87, y2: 70 },
+  GK: { x1: 62.5, y1: 70, x2: 86, y2: 86 },
+  CANTEEN: { x1: 53, y1: 79, x2: 62, y2: 87 },
+  GV: { x1: 25, y1: 86, x2: 82, y2: 93 },
+  GCA: { x1: 25, y1: 93, x2: 85, y2: 100 },
+};
+
+/** Floors a person may choose for a location: none for single-level places. */
+export function getFloorOptions(building: PlmBuilding): readonly string[] {
+  return building.isMultiStory ? FLOOR_LEVELS : [];
+}
+
+export function isPinInsideBuilding(building: PlmBuilding, pinX: number, pinY: number): boolean {
+  const z = BUILDING_MAP_ZONES[building.code];
+  return Boolean(z && pinX >= z.x1 && pinX <= z.x2 && pinY >= z.y1 && pinY <= z.y2);
+}
+
+/**
+ * The listed location under a point on the map, or null for paths, parking and other
+ * unlisted spots. Overlapping outlines resolve to the smallest (most specific) one.
+ */
+export function findBuildingAtPin(pinX: number, pinY: number): PlmBuilding | null {
+  let best: PlmBuilding | null = null;
+  let bestArea = Infinity;
+  for (const b of PLM_BUILDINGS) {
+    const z = BUILDING_MAP_ZONES[b.code];
+    if (!z || !isPinInsideBuilding(b, pinX, pinY)) continue;
+    const area = (z.x2 - z.x1) * (z.y2 - z.y1);
+    if (area < bestArea) {
+      best = b;
+      bestArea = area;
+    }
+  }
+  return best;
+}
+
+/** Exact lookup (code, name, label or known alias) with no fallback; null for unknown input. */
+export function findBuilding(input: string): PlmBuilding | null {
+  const norm = input.trim().toLowerCase();
+  if (!norm) return null;
+  const aliasId = LEGACY_LOCATION_ALIASES[norm];
+  if (aliasId) return PLM_BUILDINGS.find((b) => b.id === aliasId) ?? null;
+  return (
+    PLM_BUILDINGS.find(
+      (b) =>
+        b.id.toLowerCase() === norm ||
+        b.code.toLowerCase() === norm ||
+        b.name.toLowerCase() === norm ||
+        b.selectLabel.toLowerCase() === norm
+    ) ?? null
+  );
+}
 
 export function getCollegeByCode(code: string): PlmCollege {
   return PLM_COLLEGES.find((c) => c.code === code) ?? PLM_COLLEGES[0];
@@ -311,6 +401,18 @@ export function getBuildingByCodeOrName(input: string): PlmBuilding {
         b.selectLabel.toLowerCase() === norm
     ) ?? PLM_BUILDINGS.find((b) => b.id === 'GV')!
   );
+}
+
+/**
+ * The landmark worth showing next to a location. When no landmark was given the server stores the
+ * place's own name, and repeating it ("UAC • UAC") adds nothing, so that returns ''.
+ */
+export function getDistinctLandmark(building: string, landmark: string | null | undefined): string {
+  const text = (landmark ?? '').trim();
+  if (!text) return '';
+  const b = findBuilding(building);
+  if (b && [b.selectLabel, b.name, b.code].some((v) => v.toLowerCase() === text.toLowerCase())) return '';
+  return text;
 }
 
 export function getLocationDisplayLabel(codeOrName: string): string {
