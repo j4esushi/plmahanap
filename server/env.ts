@@ -246,6 +246,15 @@ export function validateEnvironment(envSource: NodeJS.ProcessEnv = process.env):
     }
   }
 
+  // Gmail silently rewrites a From address that is not the signed-in account, so a stale
+  // SMTP_FROM after changing SMTP_USER would still send as the old mailbox. Refuse that mismatch.
+  if (smtp && /(^|\.)gmail\.com$/i.test(smtp.host)) {
+    const fromAddress = (smtp.from.match(/<([^>]+)>\s*$/)?.[1] ?? smtp.from).trim().toLowerCase();
+    if (fromAddress !== smtp.user.toLowerCase()) {
+      errors.push('SMTP_FROM must use the same address as SMTP_USER when sending through Gmail.');
+    }
+  }
+
   // 3. Session, PIN & Cron Secret Validation
   let sessionSecret: string;
   if (isProduction) {

@@ -139,6 +139,27 @@ function makeClient(baseUrl: string): HttpTestClient {
   return client;
 }
 
+test('Gmail SMTP requires SMTP_FROM to match the signed-in SMTP_USER', () => {
+  const gmail = {
+    ...VALID_PROD_ENV,
+    SMTP_HOST: 'smtp.gmail.com',
+    SMTP_PORT: '465',
+    SMTP_USER: 'plmahanap@gmail.com',
+    SMTP_FROM: 'PLMahanap <plmahanap@gmail.com>',
+  };
+  const ok = validateEnvironment(gmail);
+  assert.equal(ok.smtp?.user, 'plmahanap@gmail.com');
+  assert.equal(ok.smtp?.from, 'PLMahanap <plmahanap@gmail.com>');
+  assert.equal(ok.smtp?.secure, true);
+  assert.equal(validateEnvironment({ ...gmail, SMTP_FROM: '' }).smtp?.from, 'PLMahanap <plmahanap@gmail.com>');
+  assert.throws(
+    () => validateEnvironment({ ...gmail, SMTP_FROM: 'PLMahanap <old.sender@gmail.com>' }),
+    /SMTP_FROM must use the same address as SMTP_USER/
+  );
+  // Non-Gmail providers may send from a verified domain address.
+  assert.doesNotThrow(() => validateEnvironment({ ...VALID_PROD_ENV }));
+});
+
 test('validateEnvironment enforces CRON_SECRET, TLS strictness, and disables demo seeding in production', () => {
   const prod = validateEnvironment({ ...VALID_PROD_ENV });
   assert.equal(prod.seedDemoPassword, null);

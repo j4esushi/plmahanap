@@ -97,6 +97,8 @@ WHERE table_schema = 'public' AND grantee IN ('anon', 'authenticated') AND privi
 
 Production requires real SMTP: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` and `SMTP_FROM`. Use a transactional provider (e.g. Resend, Postmark, Brevo, SES, Gmail Workspace SMTP relay) and **verify the sender domain** (SPF/DKIM). Otherwise codes sent to `@plm.edu.ph` inboxes may be rejected or land in spam. Port 465 uses implicit TLS and port 587 uses STARTTLS.
 
+The live site sends through the project Gmail account **plmahanap@gmail.com** (`SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=465`, `SMTP_USER=plmahanap@gmail.com`, `SMTP_FROM=PLMahanap <plmahanap@gmail.com>`, `SMTP_PASS` = a Google App Password for that account, stored as a Sensitive variable). Every email (verification and password-reset codes, notifications, feedback and error alerts) uses these same settings. With Gmail, `SMTP_FROM` must match `SMTP_USER`, or the server refuses to start. To change the sender: create an App Password on the new account, update `SMTP_PASS` first, then `SMTP_USER` and `SMTP_FROM`, and redeploy.
+
 ---
 
 ## 3. Vercel deployment 🔐
