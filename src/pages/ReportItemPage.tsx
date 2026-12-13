@@ -25,9 +25,13 @@ import {
   ITEM_CATEGORIES,
   OTHER_CATEGORY,
   PLM_BUILDINGS,
+  LANDMARK_MAX,
+  LANDMARK_MIN,
+  OTHER_SPOT_CODE,
   findBuilding,
   getDistinctLandmark,
   getFloorOptions,
+  hasExactPin,
 } from '../shared/domain.ts';
 import type { PublicItemDTO } from '../shared/filters.ts';
 import { maskPrintedIdName } from '../shared/masking.ts';
@@ -175,6 +179,13 @@ export function ReportItemPage() {
       setError('Please choose the campus location where the item was lost or found.');
       return;
     }
+    if (
+      pinState.building === OTHER_SPOT_CODE &&
+      (pinState.landmark.trim().length < LANDMARK_MIN || pinState.landmark.trim().length > LANDMARK_MAX)
+    ) {
+      setError('Please type a landmark or what is nearby so others can find the spot.');
+      return;
+    }
     const trimmedCategoryOther = categoryOther.trim().replace(/\s+/g, ' ');
     if (
       category === OTHER_CATEGORY &&
@@ -256,8 +267,16 @@ export function ReportItemPage() {
   const isFound = reportType === 'found';
   const showIdNameField = isFound && category === 'IDs & Cards';
   const pinnedBuilding = findBuilding(pinState.building);
+  const isOtherSpot = pinState.building === OTHER_SPOT_CODE;
   const pinnedLabelText = pinnedBuilding
-    ? [pinnedBuilding.name, pinState.floor, pinState.landmark].filter(Boolean).join(' · ')
+    ? [
+        isOtherSpot ? 'Other spot on campus' : pinnedBuilding.name,
+        pinState.floor,
+        pinState.landmark,
+        isOtherSpot && !hasExactPin(pinState) ? 'no map pin' : null,
+      ]
+        .filter(Boolean)
+        .join(' · ')
     : 'No location chosen yet';
 
   return (
@@ -487,9 +506,31 @@ export function ReportItemPage() {
                   className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded bg-surface border border-outline-variant text-primary hover:bg-primary-container font-label text-label-lg transition-colors"
                 >
                   <MapIcon className="w-4 h-4" aria-hidden="true" />
-                  <span>Pinpoint on Map</span>
+                  <span>{isOtherSpot ? 'Mark Spot on Map (optional)' : 'Pinpoint on Map'}</span>
                 </button>
               </div>
+
+              {isOtherSpot && (
+                <label className="flex flex-col gap-1.5">
+                  <span className="font-label text-label-md text-on-surface">
+                    Landmark or what&apos;s nearby <span className="text-lost">*</span>
+                  </span>
+                  <input
+                    id="other-spot-landmark"
+                    type="text"
+                    required
+                    minLength={LANDMARK_MIN}
+                    maxLength={LANDMARK_MAX}
+                    value={pinState.landmark}
+                    onChange={(e) => setPinState((prev) => ({ ...prev, landmark: e.target.value }))}
+                    placeholder="e.g., Parking area near the gazebo, Muralla gate"
+                    className="w-full px-3.5 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/20"
+                  />
+                  <span className="font-body text-body-sm text-on-surface-muted">
+                    Not a listed building? No problem: describe the spot. Marking it on the map is optional.
+                  </span>
+                </label>
+              )}
 
               <label className="flex flex-col gap-1.5">
                 <span className="font-label text-label-md text-on-surface">Description &amp; Public Details</span>

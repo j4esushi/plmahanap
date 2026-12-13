@@ -611,6 +611,27 @@ test('open registration, Other category, validated locations and the lost-item m
     assert.equal(lost.floor, null);
     assert.deepEqual([lost.pinX, lost.pinY], [33, 77]);
 
+    // A spot that is not a listed building: no building pin needed, but a typed landmark is.
+    const spotNoLandmark = await owner.client.request('POST', '/api/items', {
+      ...baseLost, category: 'Tumblers', building: 'OTHER_SPOT', pinX: 34, pinY: 45,
+    });
+    assert.equal(spotNoLandmark.status, 400, spotNoLandmark.text);
+    const spotClicked = await owner.client.request('POST', '/api/items', {
+      ...baseLost, category: 'Tumblers', building: 'OTHER_SPOT', landmark: 'Parking area near the gazebo', pinX: 34, pinY: 45,
+    });
+    assert.equal(spotClicked.status, 201, spotClicked.text);
+    const clicked = spotClicked.json?.item as { building: string; landmark: string; pinX: number; pinY: number; floor: string | null };
+    assert.deepEqual([clicked.building, clicked.landmark, clicked.pinX, clicked.pinY, clicked.floor], ['OTHER_SPOT', 'Parking area near the gazebo', 34, 45, null]);
+    // No map click (or a click inside a listed building): no exact pin is stored, nothing is guessed.
+    const spotTyped = await owner.client.request('POST', '/api/items', {
+      ...baseLost, category: 'Tumblers', building: 'OTHER_SPOT', landmark: 'Muralla gate', pinX: 33, pinY: 77,
+    });
+    assert.equal(spotTyped.status, 201, spotTyped.text);
+    const typed = spotTyped.json?.item as { pinX: number; pinY: number };
+    assert.deepEqual([typed.pinX, typed.pinY], [50, 50]);
+    const clearLandmark = await owner.client.request('PATCH', `/api/items/${((spotTyped.json?.item ?? {}) as { id?: string }).id}`, { landmark: 'x' });
+    assert.equal(clearLandmark.status, 400, clearLandmark.text);
+
     // Choosing a non-Other category clears the custom text.
     const switched = await owner.client.request('PATCH', `/api/items/${lost.id}`, { category: 'Tumblers', categoryOther: 'ignored' });
     assert.equal(switched.status, 200, switched.text);

@@ -1,6 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { AlertTriangle, Check, Layers, MapPin, X } from 'lucide-react';
-import { PLM_BUILDINGS, findBuilding, findBuildingAtPin, getFloorOptions } from '../shared/domain.ts';
+import { Check, Info, Layers, MapPin, X } from 'lucide-react';
+import {
+  LANDMARK_MAX,
+  LANDMARK_MIN,
+  OTHER_SPOT_CODE,
+  PLM_BUILDINGS,
+  findBuilding,
+  findBuildingAtPin,
+  getFloorOptions,
+  hasExactPin,
+} from '../shared/domain.ts';
 
 export interface MapPinSelection {
   building: string;
@@ -19,7 +28,7 @@ interface MapPinModalProps {
 }
 
 export function MapPinModal({ open, initial, onClose, onConfirm }: MapPinModalProps) {
-  // building === '' means the pin was dropped on a spot that is not a listed campus location.
+  // building === OTHER_SPOT_CODE means the spot is not a listed building; a typed landmark describes it.
   const [building, setBuilding] = useState(initial.building);
   const [floor, setFloor] = useState(initial.floor || '');
   const [landmark, setLandmark] = useState(initial.landmark || '');
@@ -37,9 +46,14 @@ export function MapPinModal({ open, initial, onClose, onConfirm }: MapPinModalPr
 
   if (!open) return null;
 
-  const quickButtons = PLM_BUILDINGS;
+  // "Other spot" is chosen by clicking the map, not from Quick Pin, so it never gets a made-up pin.
+  const quickButtons = PLM_BUILDINGS.filter((b) => b.code !== OTHER_SPOT_CODE);
   const selected = building ? findBuilding(building) : null;
-  const buildingLabel = selected?.selectLabel ?? 'Unlisted spot';
+  const isOther = selected?.code === OTHER_SPOT_CODE;
+  const showMarker = selected ? hasExactPin({ building: selected.code, pinX, pinY }) : false;
+  const landmarkOk = !isOther || (landmark.trim().length >= LANDMARK_MIN && landmark.trim().length <= LANDMARK_MAX);
+  const canConfirm = Boolean(selected) && landmarkOk;
+  const buildingLabel = isOther ? 'Other spot on campus' : selected?.selectLabel ?? 'No location chosen';
   const floorOptions = selected ? getFloorOptions(selected) : [];
   const showFloor = floorOptions.length > 0;
 
@@ -69,8 +83,9 @@ export function MapPinModal({ open, initial, onClose, onConfirm }: MapPinModalPr
     const yPct = Math.round(Math.max(1, Math.min(99, ((e.clientY - rect.top) / rect.height) * 100)) * 10) / 10;
     setPinX(xPct);
     setPinY(yPct);
-    // Keep the location in sync with where the pin actually landed.
-    applyBuilding(findBuildingAtPin(xPct, yPct));
+    // Keep the location in sync with where the pin actually landed; anywhere that is not a listed
+    // building becomes "Other spot on campus", described by a typed landmark.
+    applyBuilding(findBuildingAtPin(xPct, yPct) ?? findBuilding(OTHER_SPOT_CODE));
   };
 
   return (
@@ -92,7 +107,7 @@ export function MapPinModal({ open, initial, onClose, onConfirm }: MapPinModalPr
                 Pinpoint PLM Campus Location
               </h2>
               <p className="font-body text-body-sm text-on-surface-muted">
-                Choose a location below, or click a building on the PLM Intramuros map.
+                Click where it was on the PLM Intramuros map, or choose a building below.
               </p>
             </div>
           </div>
@@ -117,6 +132,7 @@ export function MapPinModal({ open, initial, onClose, onConfirm }: MapPinModalPr
                 alt="Pamantasan ng Lungsod ng Maynila Campus Map"
                 className="max-h-[320px] w-auto max-w-full block pointer-events-none"
               />
+              {showMarker && (
               <div
                 style={{ left: `${pinX}%`, top: `${pinY}%` }}
                 className="absolute -translate-x-1/2 -translate-y-full pointer-events-none transition-all duration-state-change"
@@ -130,6 +146,7 @@ export function MapPinModal({ open, initial, onClose, onConfirm }: MapPinModalPr
                   </span>
                 </div>
               </div>
+              )}
             </div>
           </div>
 
@@ -155,14 +172,15 @@ export function MapPinModal({ open, initial, onClose, onConfirm }: MapPinModalPr
             })}
           </div>
 
-          {!selected && (
+          {isOther && (
             <p
-              role="alert"
-              className="flex items-start gap-2 rounded-lg border border-lost/40 bg-lost-container px-3 py-2 font-body text-body-sm text-on-lost-container"
+              role="status"
+              className="flex items-start gap-2 rounded-lg border border-outline-variant bg-accent-container/40 px-3 py-2 font-body text-body-sm text-on-surface"
             >
-              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+              <Info className="w-4 h-4 shrink-0 mt-0.5 text-primary" />
               <span>
-                That spot is not a listed campus location. Click inside a building on the map or pick one from Quick Pin.
+                That spot is not a listed building, and that&apos;s fine. Type a landmark or what&apos;s nearby below
+                (e.g., &ldquo;Parking area near the gazebo&rdquo;).
               </span>
             </p>
           )}
@@ -197,12 +215,23 @@ export function MapPinModal({ open, initial, onClose, onConfirm }: MapPinModalPr
                 </label>
               )}
               <label className={`flex flex-col gap-1 ${!showFloor ? 'sm:col-span-2' : ''}`}>
-                <span className="font-label text-label-sm text-on-surface-muted">Specific Room or Landmark (optional)</span>
+                <span className="font-label text-label-sm text-on-surface-muted">
+                  {isOther ? (
+                    <>
+                      Landmark or what&apos;s nearby <span className="text-lost">*</span>
+                    </>
+                  ) : (
+                    'Specific Room or Landmark (optional)'
+                  )}
+                </span>
                 <input
+                  id="map-landmark-input"
                   type="text"
                   value={landmark}
+                  maxLength={LANDMARK_MAX}
+                  required={isOther}
                   onChange={(e) => setLandmark(e.target.value)}
-                  placeholder="e.g., Near Room 304 / East Hallway"
+                  placeholder={isOther ? 'e.g., Parking area near the gazebo' : 'e.g., Near Room 304 / East Hallway'}
                   className="px-3 py-2 rounded bg-surface border border-outline-variant text-body-md text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/20"
                 />
               </label>
@@ -220,9 +249,9 @@ export function MapPinModal({ open, initial, onClose, onConfirm }: MapPinModalPr
           </button>
           <button
             type="button"
-            disabled={!selected}
+            disabled={!canConfirm}
             onClick={() => {
-              if (!selected) return;
+              if (!selected || !canConfirm) return;
               onConfirm({
                 building: selected.code,
                 floor: showFloor && floor ? floor : null,

@@ -23,7 +23,7 @@ import { ReportFoundMatchModal } from '../components/ReportFoundMatchModal.tsx';
 import { VerifyOwnershipModal } from '../components/VerifyOwnershipModal.tsx';
 import { useAuth } from '../context/AuthContext.tsx';
 import { useRouter } from '../context/RouterContext.tsx';
-import { getBuildingByCodeOrName, getDistinctLandmark } from '../shared/domain.ts';
+import { getBuildingByCodeOrName, getDistinctLandmark, hasExactPin } from '../shared/domain.ts';
 import type { PublicItemDTO } from '../shared/filters.ts';
 
 interface ItemDetailsPageProps {
@@ -362,6 +362,7 @@ export function ItemDetailsPage({ ticketOrId }: ItemDetailsPageProps) {
                   alt={`PLM Intramuros Campus Map showing pin at ${item.buildingLabel || getBuildingByCodeOrName(item.building).selectLabel}`}
                   className="w-full h-auto block"
                 />
+                {hasExactPin(item) ? (
                 <div
                   style={{ left: `${item.pinX}%`, top: `${item.pinY}%` }}
                   className="absolute -translate-x-1/2 -translate-y-full pointer-events-none flex flex-col items-center"
@@ -374,6 +375,11 @@ export function ItemDetailsPage({ ticketOrId }: ItemDetailsPageProps) {
                     <MapPin className="w-3.5 h-3.5" />
                   </span>
                 </div>
+                ) : (
+                  <p className="absolute inset-x-3 bottom-3 rounded bg-surface/95 border border-outline-variant px-3 py-2 font-body text-body-sm text-on-surface">
+                    No exact map pin. Location described as: <strong>{item.landmark}</strong>
+                  </p>
+                )}
               </div>
             </div>
           </div>

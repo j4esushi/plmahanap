@@ -202,7 +202,38 @@ export const PLM_BUILDINGS: readonly PlmBuilding[] = [
     pinY: 51,
     coordsVerified: true,
   },
+  {
+    // For paths, parking, gates and anywhere else that is not a listed building. The person types a
+    // landmark instead. pinX/pinY here (map centre, inside the field) mean "no exact spot was marked".
+    id: 'OTHER_SPOT',
+    code: 'OTHER_SPOT',
+    name: 'OTHER SPOT ON CAMPUS',
+    selectLabel: 'OTHER SPOT ON CAMPUS',
+    isMultiStory: false,
+    pinX: 50,
+    pinY: 50,
+    coordsVerified: false,
+  },
 ] as const;
+
+export const OTHER_SPOT_CODE = 'OTHER_SPOT';
+export const LANDMARK_MIN = 3;
+export const LANDMARK_MAX = 140;
+
+/** True for the "Other spot on campus" location, which is described by a typed landmark. */
+export function isOtherSpot(building: string | null | undefined): boolean {
+  return building === OTHER_SPOT_CODE;
+}
+
+/**
+ * Whether a saved pin marks a real spot. Listed buildings always do. An "Other spot" only does when
+ * the person clicked the map; its default (map centre) lies inside the field, so a real unlisted
+ * click can never equal it.
+ */
+export function hasExactPin(item: { building: string; pinX: number; pinY: number }): boolean {
+  if (!isOtherSpot(item.building)) return true;
+  return !(item.pinX === 50 && item.pinY === 50);
+}
 
 export const LEGACY_LOCATION_ALIASES: Record<string, string> = {
   gv: 'GV',
@@ -341,6 +372,10 @@ export function getFloorOptions(building: PlmBuilding): readonly string[] {
 }
 
 export function isPinInsideBuilding(building: PlmBuilding, pinX: number, pinY: number): boolean {
+  if (building.code === OTHER_SPOT_CODE) {
+    // Any point on the map that is not inside a listed building.
+    return pinX >= 0 && pinX <= 100 && pinY >= 0 && pinY <= 100 && findBuildingAtPin(pinX, pinY) === null;
+  }
   const z = BUILDING_MAP_ZONES[building.code];
   return Boolean(z && pinX >= z.x1 && pinX <= z.x2 && pinY >= z.y1 && pinY <= z.y2);
 }

@@ -83,6 +83,9 @@ import {
   findBuilding,
   getCategoryDisplayLabel,
   getDistinctLandmark,
+  LANDMARK_MAX,
+  LANDMARK_MIN,
+  OTHER_SPOT_CODE,
   getBuildingByCodeOrName,
   getFloorOptions,
   isPinInsideBuilding,
@@ -195,6 +198,14 @@ function resolveItemLocation(input: {
     pinX: pinFits ? Math.round(x * 10) / 10 : bld.pinX,
     pinY: pinFits ? Math.round(y * 10) / 10 : bld.pinY,
   };
+}
+
+const OTHER_SPOT_LANDMARK_ERROR = `For a spot that is not a listed building, type a landmark or what is nearby (${LANDMARK_MIN}-${LANDMARK_MAX} characters).`;
+
+/** An "Other spot on campus" is only useful with a description of where it is. */
+function isValidOtherSpotLandmark(landmark: string): boolean {
+  const text = landmark.trim();
+  return text.length >= LANDMARK_MIN && text.length <= LANDMARK_MAX && getDistinctLandmark(OTHER_SPOT_CODE, text) !== '';
 }
 
 function getClientIp(req: express.Request): string {
@@ -1779,6 +1790,10 @@ export function createApiRouter(): express.Router {
       const cleanFloor = locationCheck.floor;
       const cleanLandmark =
         typeof landmark === 'string' && landmark.trim() ? landmark.trim().slice(0, 140) : bld.selectLabel;
+      if (bld.code === OTHER_SPOT_CODE && !isValidOtherSpotLandmark(cleanLandmark)) {
+        res.status(400).json({ error: OTHER_SPOT_LANDMARK_ERROR });
+        return;
+      }
       const cleanPinX = locationCheck.pinX;
       const cleanPinY = locationCheck.pinY;
       const cleanCategoryOther = categoryCheck.categoryOther;
@@ -2240,6 +2255,10 @@ export function createApiRouter(): express.Router {
             : buildingChanged
               ? getBuildingByCodeOrName(nextBuilding).selectLabel
               : String(existing.landmark);
+        if (nextBuilding === OTHER_SPOT_CODE && !isValidOtherSpotLandmark(nextLandmark)) {
+          res.status(400).json({ error: OTHER_SPOT_LANDMARK_ERROR });
+          return;
+        }
         const nextEventAt =
           typeof eventAt === 'string' && !Number.isNaN(Date.parse(eventAt))
             ? new Date(eventAt).toISOString()

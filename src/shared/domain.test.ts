@@ -133,9 +133,9 @@ test('formats ticket IDs, claim codes, and archive countdowns', () => {
   assert.equal(formatAutoArchiveCountdown(inTenDays, now), 'Auto-archives in 10d');
 });
 
-test('contains all 14 PLM colleges and all 16 canonical campus locations with legacy alias mapping', () => {
+test('contains all 14 PLM colleges and all 16 canonical campus locations plus "Other spot on campus" with legacy alias mapping', () => {
   assert.equal(PLM_COLLEGES.length, 14);
-  assert.equal(PLM_BUILDINGS.length, 16);
+  assert.equal(PLM_BUILDINGS.length, 17);
   assert.deepEqual([...DESK_LOCATIONS], ['Lost & Found Desk']);
   assert.equal(getBuildingByCodeOrName('Gusaling Villegas').code, 'GV');
   assert.equal(getBuildingByCodeOrName('GK').name, 'GUSALING KATIPUNAN (GK)');
@@ -179,7 +179,7 @@ test('computes dynamic platform analytics across categories, buildings, and all 
   assert.equal(analytics.recoveryRatePct, 50);
   assert.equal(analytics.verifiedUsersCount, 2);
   assert.equal(analytics.activeClaimsCount, 1);
-  assert.equal(analytics.buildingHotspots.length, 16);
+  assert.equal(analytics.buildingHotspots.length, 17);
   assert.equal(analytics.collegeStats.length, 14);
   assert.equal(analytics.collegeStats.find((c) => c.code === 'CISTM')?.recoveredCount, 1);
 });
