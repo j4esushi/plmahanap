@@ -91,11 +91,3 @@ export function getInitials(name: string): string {
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
-
-/** "charlie@gmail.com" → "c*****e@gmail.com": enough to recognise, not enough to copy. */
-export function maskEmailAddress(email: string): string {
-  const [local = '', domain = ''] = normalizeEmail(email).split('@');
-  if (!domain) return '***';
-  const shown = local.length <= 2 ? `${local[0] ?? ''}*` : `${local[0]}${'*'.repeat(Math.min(6, local.length - 2))}${local[local.length - 1]}`;
-  return `${shown}@${domain}`;
-}

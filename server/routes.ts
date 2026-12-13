@@ -21,7 +21,7 @@ import {
   type ViewerContext,
 } from './db.ts';
 import { getEnv } from './env.ts';
-import { checkSmtpLogin, queueEmailChangedNotice, queueErrorAlert, queueFeedbackEmail, queueNotificationEmail } from './mailer.ts';
+import { checkSmtpLogin, queueErrorAlert, queueFeedbackEmail, queueNotificationEmail } from './mailer.ts';
 import { runBackupIfDue, type BackupRunResult } from './backup.ts';
 import { getSupabaseAdmin } from './supabase.ts';
 import { waitUntil } from '@vercel/functions';
@@ -102,7 +102,6 @@ import {
   listingReportCodePrefix,
   ticketIdPrefix,
   isValidEmail,
-  maskEmailAddress,
   maskPrintedIdName,
   normalizeEmail,
 } from '../src/shared/masking.ts';
@@ -1067,144 +1066,6 @@ export function createApiRouter(): express.Router {
       }
       clearSessionCookie(req, res);
       res.json({ ok: true });
-    })
-  );
-
-  // ── LOGIN EMAIL CHANGE ──────────────────────────────────────────────────────
-  // Step 1: the signed-in owner confirms their password and names the new address; a code goes to
-  // that address only. The account keeps its current email until step 2 succeeds.
-  router.post(
-    '/profile/email/request',
-    requireAuth,
-    asyncHandler(async (req: AuthedRequest, res) => {
-      const user = req.user!;
-      const { newEmail, currentPassword } = req.body ?? {};
-      if (typeof newEmail !== 'string' || !isValidEmail(newEmail)) {
-        res.status(400).json({ error: 'Please enter a valid new email address.' });
-        return;
-      }
-      if (typeof currentPassword !== 'string' || currentPassword.length === 0) {
-        res.status(400).json({ error: 'Enter your current password to change your email.' });
-        return;
-      }
-      const cleanEmail = normalizeEmail(newEmail);
-      if (
-        !(await enforceRateLimit(res, `profile:email-request:${user.id}`, 5, 15 * 60 * 1000, 'Too many email change requests.'))
-      ) {
-        return;
-      }
-      const row = await db
-        .prepare('SELECT email, password_hash FROM profiles WHERE id = ?')
-        .get<{ email: string; password_hash: string }>(user.id);
-      if (!row || !verifyPassword(currentPassword, String(row.password_hash))) {
-        res.status(403).json({ error: 'Incorrect password.' });
-        return;
-      }
-      if (cleanEmail === normalizeEmail(String(row.email))) {
-        res.status(400).json({ error: 'That is already your login email.' });
-        return;
-      }
-      const taken = await db
-        .prepare('SELECT id FROM profiles WHERE lower(email) = ? AND id != ?')
-        .get<{ id: string }>(cleanEmail, user.id);
-      if (taken) {
-        // Never merge or take over another account.
-        res.status(409).json({ error: 'That email address is already used by another PLMahanap account.' });
-        return;
-      }
-      if (
-        !(await enforceRateLimit(res, `profile:email-request-to:${cleanEmail}`, 5, 15 * 60 * 1000, 'Too many codes sent to that address.'))
-      ) {
-        return;
-      }
-      const otp = await issueOtp(cleanEmail, 'change_email', { userId: user.id });
-      res.json({
-        ok: true,
-        pendingEmail: cleanEmail,
-        deliveryMode: otp.deliveryMode,
-        expiresAt: otp.expiresAt,
-        message: `We sent a 6-digit code to ${cleanEmail}. Your login email stays the same until you enter it.`,
-        devOtp: shouldExposeSimulatedOtp(otp.deliveryMode) ? otp.code : undefined,
-      });
-    })
-  );
-
-  // Step 2: the code proves the owner controls the new address; only then does the email change.
-  // The user ID, role, reports, claims and notifications are untouched because they are keyed by ID.
-  router.post(
-    '/profile/email/confirm',
-    requireAuth,
-    asyncHandler(async (req: AuthedRequest, res) => {
-      const user = req.user!;
-      const { newEmail, code } = req.body ?? {};
-      if (typeof newEmail !== 'string' || !isValidEmail(newEmail) || typeof code !== 'string' || !/^\d{6}$/.test(code.trim())) {
-        res.status(400).json({ error: 'Enter the new email address and the 6-digit code.' });
-        return;
-      }
-      const cleanEmail = normalizeEmail(newEmail);
-      if (
-        !(await enforceRateLimit(res, `profile:email-confirm:${user.id}`, 10, 15 * 60 * 1000, 'Too many attempts. Please wait and try again.'))
-      ) {
-        return;
-      }
-      const ok = await consumeOtp(cleanEmail, 'change_email', code.trim(), { userId: user.id });
-      if (!ok) {
-        res.status(400).json({ error: 'That code is incorrect or has expired. Check the latest email or request a new code.' });
-        return;
-      }
-
-      const previous = await db
-        .prepare('SELECT email, full_name, college FROM profiles WHERE id = ?')
-        .get<{ email: string; full_name: string; college: string }>(user.id);
-      if (!previous) {
-        res.status(404).json({ error: 'Account not found.' });
-        return;
-      }
-      const previousEmail = normalizeEmail(String(previous.email));
-      const nowIso = new Date().toISOString();
-      try {
-        await withTransaction(async () => {
-          const taken = await db
-            .prepare('SELECT id FROM profiles WHERE lower(email) = ? AND id != ?')
-            .get<{ id: string }>(cleanEmail, user.id);
-          if (taken) throw Object.assign(new Error('email taken'), { code: '23505' });
-          const updated = await db
-            .prepare('UPDATE profiles SET email = ?, updated_at = ? WHERE id = ? AND email = ?')
-            .run(cleanEmail, nowIso, user.id, previousEmail);
-          if (updated.changes !== 1) throw new Error('Login email changed concurrently.');
-          // Codes sent to the old address (sign-up or password reset) stop working.
-          await db
-            .prepare(`UPDATE otp_codes SET used_at = ? WHERE email = ? AND used_at IS NULL`)
-            .run(nowIso, previousEmail);
-          await db
-            .prepare(`UPDATE otp_codes SET used_at = ? WHERE user_id = ? AND purpose = 'change_email' AND used_at IS NULL`)
-            .run(nowIso, user.id);
-          await recordAuditLog({
-            actorUserId: user.id,
-            action: 'profile.email_changed',
-            entityType: 'profile',
-            entityId: user.id,
-            metadata: { from: maskEmailAddress(previousEmail), to: maskEmailAddress(cleanEmail) },
-          });
-        });
-      } catch (err) {
-        if (isUniqueConstraintError(err)) {
-          res.status(409).json({ error: 'That email address is already used by another PLMahanap account.' });
-          return;
-        }
-        throw err;
-      }
-
-      // Keep the Supabase Auth mirror in step (best effort; sign-in uses the profile row).
-      await syncProfileWithSupabaseAuth({
-        profileId: user.id,
-        email: cleanEmail,
-        fullName: String(previous.full_name),
-        college: String(previous.college),
-      });
-      queueEmailChangedNotice({ previousEmail, maskedNewEmail: maskEmailAddress(cleanEmail) });
-
-      res.json({ ok: true, user: await getUserById(user.id), message: 'Your login email has been updated.' });
     })
   );
 

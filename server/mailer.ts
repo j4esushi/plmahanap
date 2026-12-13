@@ -285,23 +285,3 @@ export function queueFeedbackEmail(params: { title: string; body: string; replyT
     })
   );
 }
-
-/**
- * Tells the previous address that the account's login email was changed, so an owner who did not
- * make the change can react. Sent regardless of alert preferences; never includes the new address in full.
- */
-export function queueEmailChangedNotice(params: { previousEmail: string; maskedNewEmail: string }): void {
-  keepAlive(
-    sendEmailNow(
-      buildAlertEmail({
-        to: params.previousEmail,
-        title: 'Your PLMahanap login email was changed',
-        body: `The login email of your PLMahanap account was changed to ${params.maskedNewEmail}. From now on, sign-in, password resets and alerts use the new address.\n\nIf you did not make this change, reply to this email or contact the PLMahanap moderators right away.`,
-        linkPath: '/login',
-        footer: 'This security notice is sent to your previous address whenever the login email changes.',
-      })
-    ).catch((err) => {
-      console.error('Email-change notice failed:', err instanceof Error ? err.message : 'Send failure');
-    })
-  );
-}
