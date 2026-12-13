@@ -674,6 +674,12 @@ test('End-to-end API security regressions: enumeration, PIN bypass, archived ite
     });
     assert.equal(authCron.status, 200);
     assert.equal(authCron.json?.ok, true);
+    const runRow = await db.prepare(`SELECT value FROM system_meta WHERE key = 'cron_maintenance_last_run'`).get<{ value: string }>();
+    const runRecord = JSON.parse(String(runRow?.value ?? '{}'));
+    assert.ok(Date.now() - Date.parse(runRecord.at) < 60_000, 'cron run is recorded with a fresh timestamp');
+    assert.equal(runRecord.trigger, 'manual');
+    assert.ok(['ok', 'not_configured', 'failed'].includes(runRecord.smtpLogin), 'SMTP login status is recorded');
+    assert.ok(!JSON.stringify(runRecord).includes(testCronSecret), 'the record never contains the cron secret');
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
 

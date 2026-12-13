@@ -25,7 +25,7 @@ type SendFn = (smtp: SmtpConfig, email: OutgoingEmail) => Promise<void>;
 
 let cachedTransport: { key: string; transporter: Transporter } | null = null;
 
-const defaultSend: SendFn = async (smtp, email) => {
+function getTransporter(smtp: SmtpConfig): Transporter {
   const key = `${smtp.host}:${smtp.port}:${smtp.user}`;
   if (!cachedTransport || cachedTransport.key !== key) {
     cachedTransport = {
@@ -41,8 +41,28 @@ const defaultSend: SendFn = async (smtp, email) => {
       }),
     };
   }
-  await cachedTransport.transporter.sendMail({ from: smtp.from, ...email });
+  return cachedTransport.transporter;
+}
+
+const defaultSend: SendFn = async (smtp, email) => {
+  await getTransporter(smtp).sendMail({ from: smtp.from, ...email });
 };
+
+/**
+ * Logs in to the SMTP server without sending anything, for the daily health record.
+ * Returns only a status and a short error code: never the server's message, which could echo account details.
+ */
+export async function checkSmtpLogin(): Promise<{ status: 'ok' | 'not_configured' | 'failed'; code?: string }> {
+  const smtp = getEnv().smtp;
+  if (!smtp) return { status: 'not_configured' };
+  try {
+    await getTransporter(smtp).verify();
+    return { status: 'ok' };
+  } catch (err) {
+    const code = err && typeof err === 'object' && 'code' in err ? String((err as { code: unknown }).code).slice(0, 32) : 'UNKNOWN';
+    return { status: 'failed', code };
+  }
+}
 
 let sendImpl: SendFn = defaultSend;
 const sentLog: OutgoingEmail[] = [];

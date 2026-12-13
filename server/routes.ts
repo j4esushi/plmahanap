@@ -21,7 +21,7 @@ import {
   type ViewerContext,
 } from './db.ts';
 import { getEnv } from './env.ts';
-import { queueErrorAlert, queueFeedbackEmail, queueNotificationEmail } from './mailer.ts';
+import { checkSmtpLogin, queueErrorAlert, queueFeedbackEmail, queueNotificationEmail } from './mailer.ts';
 import { runBackupIfDue, type BackupRunResult } from './backup.ts';
 import { getSupabaseAdmin } from './supabase.ts';
 import { waitUntil } from '@vercel/functions';
@@ -540,6 +540,36 @@ export function createApiRouter(): express.Router {
           details: `The weekly backup did not complete: ${message}\nIt will retry on the next daily run.`,
         });
         backup = { ran: false, reason: 'Backup failed; see server logs.' };
+      }
+      // Daily check that the Gmail login still works (no email is sent).
+      const smtpCheck = await checkSmtpLogin();
+      if (smtpCheck.status === 'failed') {
+        console.error('SMTP login check failed:', smtpCheck.code);
+      }
+
+      // Keep a record of the last run: Vercel's own run logs expire within the hour on smaller plans.
+      try {
+        const record = JSON.stringify({
+          at: new Date().toISOString(),
+          trigger: req.headers['user-agent'] && /vercel-cron/i.test(String(req.headers['user-agent'])) ? 'vercel-cron' : 'manual',
+          purgedPhotos: result.purgedPhotos,
+          archivedItems: result.archivedItems,
+          purgeFailures: result.purgeFailures,
+          skippedLock: Boolean(result.skippedLock),
+          feedbackPurged,
+          backupRan: backup.ran,
+          backupNote: backup.ran ? null : String(backup.reason ?? '').slice(0, 200),
+          smtpLogin: smtpCheck.status,
+          smtpErrorCode: smtpCheck.code ?? null,
+        });
+        await db
+          .prepare(
+            `INSERT INTO system_meta (key, value) VALUES ('cron_maintenance_last_run', ?)
+             ON CONFLICT (key) DO UPDATE SET value = excluded.value`
+          )
+          .run(record);
+      } catch (err) {
+        console.error('Could not record maintenance run:', err instanceof Error ? err.message : 'Unknown error');
       }
       res.json({ ok: true, ...result, feedbackPurged, backup });
     })
@@ -4153,10 +4183,21 @@ export function createApiRouter(): express.Router {
         createdAt: toIso(c.created_at),
       }));
 
+      let lastMaintenanceRun: Record<string, unknown> | null = null;
+      try {
+        const metaRow = await db
+          .prepare(`SELECT value FROM system_meta WHERE key = 'cron_maintenance_last_run'`)
+          .get<{ value: string }>();
+        if (metaRow?.value) lastMaintenanceRun = JSON.parse(String(metaRow.value));
+      } catch {
+        lastMaintenanceRun = null;
+      }
+
       res.json({
         analytics,
         moderationReports,
         pendingClaims,
+        lastMaintenanceRun,
         dropOffLogs: items,
         custodyLogs: custodyLogsRaw.map((cl) => ({
           id: String(cl.id),

@@ -74,6 +74,7 @@ export function AdminDashboardPage() {
   const [dropOffLogs, setDropOffLogs] = useState<PublicItemDTO[]>([]);
   const [users, setUsers] = useState<AdminUserDTO[]>([]);
   const [pendingClaims, setPendingClaims] = useState<PendingClaimDTO[]>([]);
+  const [lastMaintenanceRun, setLastMaintenanceRun] = useState<{ at?: string; trigger?: string; backupRan?: boolean; smtpLogin?: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -91,6 +92,7 @@ export function AdminDashboardPage() {
         analytics: PlatformAnalytics;
         moderationReports: ModerationReportDTO[];
         pendingClaims?: PendingClaimDTO[];
+        lastMaintenanceRun?: { at?: string; trigger?: string; backupRan?: boolean; smtpLogin?: string } | null;
         dropOffLogs: PublicItemDTO[];
         users: AdminUserDTO[];
       }>('/api/admin/overview');
@@ -99,6 +101,7 @@ export function AdminDashboardPage() {
       setPendingClaims(res.pendingClaims || []);
       setDropOffLogs(res.dropOffLogs || []);
       setUsers(res.users || []);
+      setLastMaintenanceRun(res.lastMaintenanceRun ?? null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load Moderator Console.');
     } finally {
@@ -391,6 +394,11 @@ export function AdminDashboardPage() {
             <h1 className="font-headline text-headline-sm text-on-surface mt-0.5">
               Platform Moderation &amp; Analytics
             </h1>
+            <p className="font-body text-body-sm text-on-surface-muted mt-1" id="last-maintenance-run">
+              {lastMaintenanceRun?.at && !Number.isNaN(Date.parse(lastMaintenanceRun.at))
+                ? `Daily maintenance last ran ${new Date(lastMaintenanceRun.at).toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' })}${lastMaintenanceRun.trigger === 'vercel-cron' ? ' (scheduled)' : ' (manual)'}${lastMaintenanceRun.backupRan ? ' · backup saved' : ''}${lastMaintenanceRun.smtpLogin === 'ok' ? ' · email login OK' : lastMaintenanceRun.smtpLogin === 'failed' ? ' · EMAIL LOGIN FAILING: check the Gmail App Password' : ''}.`
+                : 'Daily maintenance has not recorded a run yet.'}
+            </p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-center">
             <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-accent-container text-on-accent-container font-label text-label-sm">
