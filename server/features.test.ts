@@ -488,7 +488,12 @@ test('homepage feedback is validated, rate limited, stored, emailed and managed 
     const entries = ((list.json?.feedback ?? []) as Array<Record<string, unknown>>).filter((f) => String(f.subject).includes(subjectTag));
     assert.equal(entries.length, accepted);
     const linkedEntry = entries.find((f) => String(f.subject).startsWith('Dark mode'));
-    assert.equal(linkedEntry?.userEmail, student.email);
+    // Name and email were left blank: the account's nickname and login email are not revealed.
+    assert.equal(linkedEntry?.name, null);
+    assert.equal(linkedEntry?.email, null);
+    assert.equal(linkedEntry?.userEmail, undefined);
+    assert.equal(linkedEntry?.userNickname, undefined);
+    assert.ok(!JSON.stringify(list.json).includes(student.email), 'account email never sent to the console');
     assert.ok(Number((list.json?.counts as Record<string, number> | undefined)?.new) >= accepted);
 
     const badStatus = await mod.client.request('POST', `/api/admin/feedback/${String(linkedEntry?.id)}/status`, { status: 'done' });

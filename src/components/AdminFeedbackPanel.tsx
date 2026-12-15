@@ -9,8 +9,6 @@ export interface AdminFeedbackDTO {
   message: string;
   name: string | null;
   email: string | null;
-  userNickname: string | null;
-  userEmail: string | null;
   pagePath: string | null;
   /** Moderator-only URL of the screenshot attached to a bug report. */
   photoUrl: string | null;
@@ -146,7 +144,7 @@ export function AdminFeedbackPanel({ onNewCountChange }: { onNewCountChange?: (c
           {entries.map((f) => {
             const kind = KIND_META[f.kind] ?? KIND_META.general;
             const status = STATUS_META[f.status] ?? STATUS_META.new;
-            const replyTo = f.email || f.userEmail;
+            const replyTo = f.email;
             const isLong = f.message.length > 320;
             const isOpen = expanded.has(f.id);
             return (
@@ -197,8 +195,8 @@ export function AdminFeedbackPanel({ onNewCountChange }: { onNewCountChange?: (c
                   </a>
                 )}
                 <p className="font-body text-body-sm text-on-surface-muted break-words">
-                  From {f.name || (f.userNickname ? `@${f.userNickname}` : 'an anonymous visitor')}
-                  {f.userNickname && f.name ? ` (signed in as @${f.userNickname})` : ''}
+                  {/* Name and email are optional: only what the sender typed is shown. */}
+                  From {f.name || 'an anonymous sender'}
                   {replyTo ? ` · ${replyTo}` : ' · no email left'}
                   {f.pagePath ? ` · sent from ${f.pagePath}` : ''}
                 </p>

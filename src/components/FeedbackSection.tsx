@@ -1,9 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Camera, CheckCircle2, Loader2, MessageSquareHeart, Send, X } from 'lucide-react';
 import { apiFetch, ApiError, imageFileToDataUrl } from '../api/client.ts';
-import { useAuth } from '../context/AuthContext.tsx';
 import { useFormValidation } from '../hooks/useFormValidation.ts';
-import { FieldError, RequiredLegend, RequiredMark } from './form/FormParts.tsx';
+import { FieldError, RequiredMark } from './form/FormParts.tsx';
 
 const FEEDBACK_TYPES = [
   { value: 'bug', label: 'Bug Report' },
@@ -23,7 +22,6 @@ const fieldClass =
  * private `feedback` table (listed in Moderator Console → Feedback) and emails the site admin.
  */
 export function FeedbackSection(): React.JSX.Element {
-  const { user } = useAuth();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [kind, setKind] = useState('');
@@ -166,7 +164,6 @@ export function FeedbackSection(): React.JSX.Element {
             </div>
           ) : (
             <form onSubmit={handleSubmit} onChange={handleChange} noValidate className="flex flex-col gap-4">
-              <RequiredLegend />
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <label className="flex flex-col gap-1.5">
                   <span className="font-label text-label-md text-on-surface">
@@ -179,7 +176,7 @@ export function FeedbackSection(): React.JSX.Element {
                     maxLength={80}
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder={user ? `@${user.nickname}` : 'Juan Dela Cruz'}
+                    placeholder="Juan Dela Cruz"
                     className={fieldClass}
                   />
                 </label>

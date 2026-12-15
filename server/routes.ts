@@ -535,7 +535,6 @@ export function createApiRouter(): express.Router {
       const from = [
         name || null,
         email ? `<${email}>` : null,
-        req.user ? `(signed in as @${req.user.nickname})` : null,
       ]
         .filter(Boolean)
         .join(' ');
@@ -4503,10 +4502,8 @@ export function createApiRouter(): express.Router {
       const rows = await db
         .prepare(
           `SELECT f.id, f.user_id, f.name, f.email, f.kind, f.subject, f.message, f.page_url, f.status, f.created_at,
-                  f.photo_storage_path,
-                  p.nickname AS user_nickname, p.email AS user_email
+                  f.photo_storage_path
            FROM feedback f
-           LEFT JOIN profiles p ON p.id = f.user_id
            ${filter ? 'WHERE f.status = ?' : ''}
            ORDER BY f.created_at DESC
            LIMIT 200`
@@ -4526,8 +4523,6 @@ export function createApiRouter(): express.Router {
           message: String(r.message),
           name: r.name ? String(r.name) : null,
           email: r.email ? String(r.email) : null,
-          userNickname: r.user_nickname ? String(r.user_nickname) : null,
-          userEmail: r.user_email ? String(r.user_email) : null,
           pagePath: r.page_url ? String(r.page_url) : null,
           photoUrl: r.photo_storage_path ? `/api/admin/feedback/${String(r.id)}/photo` : null,
           status: String(r.status),
