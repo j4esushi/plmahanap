@@ -133,6 +133,38 @@ const FEEDBACK_KIND_LABELS: Record<string, string> = {
   general: 'General feedback',
 };
 
+/**
+ * Item statuses that still need action. Returned/closed (resolved) and archived items are kept
+ * in the database for records but never appear in listings, search or nearby suggestions.
+ */
+const ACTIVE_ITEM_STATUS_SQL = `'unclaimed', 'missing', 'verification_pending', 'claim_approved'`;
+
+/** Feedback statuses each kind may take. Only bug reports get a "resolved" outcome. */
+function allowedFeedbackStatuses(kind: string): readonly string[] {
+  return kind === 'bug' ? ['new', 'reviewed', 'resolved'] : ['new', 'reviewed'];
+}
+
+type DecodedImage =
+  | { ok: true; buffer: Buffer; mime: 'image/png' | 'image/jpeg' | 'image/webp' }
+  | { ok: false; status: 400 | 413; error: string };
+
+/** Decodes a base64 image data URL and checks that its bytes really are a PNG, JPEG or WebP. */
+function decodeImageDataUrl(dataUrl: unknown): DecodedImage {
+  if (typeof dataUrl !== 'string') return { ok: false, status: 400, error: 'Image data is required.' };
+  const match = dataUrl.match(/^data:(image\/(?:png|jpeg|jpg|webp));base64,([A-Za-z0-9+/=]+)$/);
+  if (!match) return { ok: false, status: 400, error: 'Only PNG, JPG, or WebP images are allowed.' };
+  const declared = match[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : match[1].toLowerCase();
+  const buffer = Buffer.from(match[2], 'base64');
+  if (buffer.length === 0 || buffer.length > MAX_UPLOAD_IMAGE_BYTES) {
+    return { ok: false, status: 413, error: 'Image file must be 3MB or smaller after compression.' };
+  }
+  const detected = detectImageMimeFromBytes(buffer);
+  if (!detected || detected !== declared) {
+    return { ok: false, status: 400, error: 'Uploaded file contents do not match a valid PNG, JPEG, or WebP image.' };
+  }
+  return { ok: true, buffer, mime: detected };
+}
+
 
 /**
  * Validates an item's category. "Other" requires the person to name the category (2–60 chars);
@@ -436,6 +468,21 @@ export function createApiRouter(): express.Router {
       }
       const userAgent = String(req.headers['user-agent'] || '').slice(0, 300) || null;
 
+      // A bug report must include a screenshot or photo of the problem. Other kinds take none.
+      let photo: Extract<DecodedImage, { ok: true }> | null = null;
+      if (kind === 'bug') {
+        if (typeof body.photo !== 'string' || body.photo === '') {
+          res.status(400).json({ error: 'Please attach a screenshot or photo of the bug.' });
+          return;
+        }
+        const decoded = decodeImageDataUrl(body.photo);
+        if (!decoded.ok) {
+          res.status(decoded.status).json({ error: decoded.error });
+          return;
+        }
+        photo = decoded;
+      }
+
       const ipKey = `feedback:ip:${getClientIp(req)}`;
       if (!(await enforceRateLimit(res, ipKey, 5, 60 * 60 * 1000, 'Too many feedback submissions.'))) return;
       if (
@@ -445,14 +492,45 @@ export function createApiRouter(): express.Router {
         return;
       }
 
+      // The photo is cleaned (EXIF stripped) and stored in the private buckets before the row is saved.
+      let stored: { originalStoragePath: string; previewStoragePath: string } | null = null;
+      if (photo) {
+        try {
+          stored = await uploadMediaWithBlurredPreview(photo.buffer, photo.mime);
+        } catch (err) {
+          console.error('Feedback photo upload failed:', err instanceof Error ? err.message : 'Upload failure');
+          res.status(502).json({ error: 'We could not save your photo. Please try again.' });
+          return;
+        }
+      }
+
       const id = crypto.randomUUID();
       const nowIso = new Date().toISOString();
-      await db
-        .prepare(
-          `INSERT INTO feedback (id, user_id, name, email, kind, subject, message, page_url, user_agent, status, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?)`
-        )
-        .run(id, req.user?.id ?? null, name || null, email || null, kind, subject, message, pagePath, userAgent, nowIso, nowIso);
+      try {
+        await db
+          .prepare(
+            `INSERT INTO feedback (id, user_id, name, email, kind, subject, message, page_url, user_agent, photo_storage_path, preview_storage_path, status, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?)`
+          )
+          .run(
+            id,
+            req.user?.id ?? null,
+            name || null,
+            email || null,
+            kind,
+            subject,
+            message,
+            pagePath,
+            userAgent,
+            stored?.originalStoragePath ?? null,
+            stored?.previewStoragePath ?? null,
+            nowIso,
+            nowIso
+          );
+      } catch (err) {
+        if (stored) await deleteStoredMediaObject(stored).catch(() => {});
+        throw err;
+      }
 
       const from = [
         name || null,
@@ -463,7 +541,7 @@ export function createApiRouter(): express.Router {
         .join(' ');
       queueFeedbackEmail({
         title: `New ${FEEDBACK_KIND_LABELS[kind].toLowerCase()}: ${subject}`,
-        body: `From: ${from || 'Anonymous visitor'}\nType: ${FEEDBACK_KIND_LABELS[kind]}\n\n${message}`,
+        body: `From: ${from || 'Anonymous visitor'}\nType: ${FEEDBACK_KIND_LABELS[kind]}${stored ? '\nPhoto: attached (view it in the Moderator Console)' : ''}\n\n${message}`,
         replyTo: email || null,
       });
 
@@ -523,6 +601,18 @@ export function createApiRouter(): express.Router {
       let feedbackPurged = 0;
       try {
         const cutoff = new Date(Date.now() - 365 * 24 * 60 * 60 * 1000).toISOString();
+        const expiredPhotos = await db
+          .prepare(
+            'SELECT photo_storage_path, preview_storage_path FROM feedback WHERE created_at < ? AND photo_storage_path IS NOT NULL'
+          )
+          .all<{ photo_storage_path: string; preview_storage_path: string | null }>(cutoff);
+        for (const p of expiredPhotos) {
+          await enqueueMediaDeletionJob({
+            entityType: 'media_upload',
+            originalStoragePath: p.photo_storage_path,
+            previewStoragePath: p.preview_storage_path,
+          });
+        }
         feedbackPurged = (await db.prepare('DELETE FROM feedback WHERE created_at < ?').run(cutoff)).changes;
       } catch (err) {
         console.error('Feedback retention cleanup failed:', err instanceof Error ? err.message : 'Unknown error');
@@ -1135,9 +1225,13 @@ export function createApiRouter(): express.Router {
            SELECT photo_url, photo_storage_path, preview_storage_path FROM items WHERE user_id = ?
            UNION ALL
            SELECT c.proof_photo_url, c.proof_storage_path, NULL FROM claims c
-             JOIN items i ON i.id = c.item_id WHERE i.user_id = ? OR c.claimant_user_id = ?`
+             JOIN items i ON i.id = c.item_id WHERE i.user_id = ? OR c.claimant_user_id = ?
+           UNION ALL
+           SELECT NULL, photo_storage_path, preview_storage_path FROM feedback
+             WHERE user_id = ? AND photo_storage_path IS NOT NULL`
         )
         .all<{ photo_url: string | null; original_storage_path: string | null; preview_storage_path: string | null }>(
+          user.id,
           user.id,
           user.id,
           user.id,
@@ -1311,30 +1405,13 @@ export function createApiRouter(): express.Router {
       ) {
         return;
       }
-      const { dataUrl } = req.body ?? {};
-      if (typeof dataUrl !== 'string') {
-        res.status(400).json({ error: 'Image data is required.' });
+      const decoded = decodeImageDataUrl(req.body?.dataUrl);
+      if (!decoded.ok) {
+        res.status(decoded.status).json({ error: decoded.error });
         return;
       }
-
-      const match = dataUrl.match(/^data:(image\/(?:png|jpeg|jpg|webp));base64,([A-Za-z0-9+/=]+)$/);
-      if (!match) {
-        res.status(400).json({ error: 'Only PNG, JPG, or WebP images are allowed.' });
-        return;
-      }
-
-      const declaredMime = match[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : (match[1].toLowerCase() as 'image/png' | 'image/jpeg' | 'image/webp');
-      const buf = Buffer.from(match[2], 'base64');
-      if (buf.length === 0 || buf.length > MAX_UPLOAD_IMAGE_BYTES) {
-        res.status(413).json({ error: 'Image file must be 3MB or smaller after compression.' });
-        return;
-      }
-
-      const detectedMime = detectImageMimeFromBytes(buf);
-      if (!detectedMime || detectedMime !== declaredMime) {
-        res.status(400).json({ error: 'Uploaded file contents do not match a valid PNG, JPEG, or WebP image.' });
-        return;
-      }
+      const buf = decoded.buffer;
+      const detectedMime = decoded.mime;
 
       try {
         const stored = await uploadMediaWithBlurredPreview(buf, detectedMime);
@@ -1551,7 +1628,8 @@ export function createApiRouter(): express.Router {
       // Filtering and paging happen in SQL so the feed scales past a few hundred listings.
       const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
       const type = str(req.query.type);
-      const status = str(req.query.status) || 'all';
+      // Listings show active (unresolved) items unless the "Returned" history view is asked for.
+      const status = str(req.query.status) === 'returned' ? 'returned' : 'active';
       const category = str(req.query.category);
       const building = str(req.query.building);
       const custody = str(req.query.custody);
@@ -1566,8 +1644,8 @@ export function createApiRouter(): express.Router {
         params.push(type);
       }
       if (status === 'active') {
-        where.push(`i.status IN ('unclaimed', 'missing', 'verification_pending', 'claim_approved')`);
-      } else if (status === 'returned') {
+        where.push(`i.status IN (${ACTIVE_ITEM_STATUS_SQL})`);
+      } else {
         where.push(`i.status IN ('returned', 'closed')`);
       }
       if (category && category !== 'all') {
@@ -1608,7 +1686,7 @@ export function createApiRouter(): express.Router {
       const countRows = await db
         .prepare(
           `SELECT category, COUNT(*) AS cnt FROM items
-           WHERE status IN ('unclaimed', 'missing', 'verification_pending', 'claim_approved')
+           WHERE status IN (${ACTIVE_ITEM_STATUS_SQL})
            GROUP BY category`
         )
         .all<{ category: string; cnt: number | string }>();
@@ -1692,7 +1770,7 @@ export function createApiRouter(): express.Router {
         const nearby = await db
           .prepare(
             `${ITEM_SELECT_SQL}
-             WHERE i.id != ? AND i.status != 'archived'
+             WHERE i.id != ? AND i.status IN (${ACTIVE_ITEM_STATUS_SQL})
              ORDER BY (CASE WHEN i.building = ? THEN 0 ELSE 1 END), i.created_at DESC
              LIMIT 8`
           )
@@ -4043,28 +4121,47 @@ export function createApiRouter(): express.Router {
         )
         .all<Record<string, unknown>>();
 
+      // The queue shows a short preview only; the full conversation loads on demand
+      // from /admin/reports/:id/conversation so long chats never bloat the console.
       const moderationReports = await Promise.all(
         modReportsRaw.map(async (mr) => {
-          let transcript: Array<{ senderHandle: string; body: string }> = [];
           let reportedUserId: string | null = null;
+          let reportedUserHandle: string | null = null;
+          let preview: { senderHandle: string; body: string } | null = null;
+          let messageCount = 0;
           if (mr.conversation_id) {
-            const msgRows = await db
-              .prepare(
-                `SELECT m.body, u.id AS sender_id, u.nickname, u.college
-                 FROM messages m JOIN profiles u ON u.id = m.sender_user_id
-                 WHERE m.conversation_id = ? ORDER BY m.created_at ASC LIMIT 6`
-              )
-              .all<{ body: string; sender_id: string; nickname: string; college: string }>(String(mr.conversation_id));
-            transcript = msgRows.map((m) => ({
-              senderHandle: `@${m.nickname} (${m.college})`,
-              body: m.body,
-            }));
-            const nonReporter = msgRows.find((m) => String(m.sender_id) !== String(mr.reported_by_user_id));
-            reportedUserId = nonReporter
-              ? String(nonReporter.sender_id)
-              : String(mr.finder_user_id) !== String(mr.reported_by_user_id)
-                ? String(mr.finder_user_id)
-                : String(mr.owner_user_id);
+            const reporterId = String(mr.reported_by_user_id);
+            reportedUserId =
+              String(mr.finder_user_id) !== reporterId ? String(mr.finder_user_id) : String(mr.owner_user_id);
+            if (reportedUserId === reporterId || reportedUserId === 'null') reportedUserId = null;
+            const [target, countRow, previewRow] = await Promise.all([
+              reportedUserId
+                ? db
+                    .prepare('SELECT nickname, college FROM profiles WHERE id = ?')
+                    .get<{ nickname: string; college: string }>(reportedUserId)
+                : Promise.resolve(undefined),
+              db
+                .prepare('SELECT COUNT(*) AS cnt FROM messages WHERE conversation_id = ?')
+                .get<{ cnt: number | string }>(String(mr.conversation_id)),
+              // The reported person's latest message sent before the flag, else the latest message.
+              db
+                .prepare(
+                  `SELECT m.body, u.nickname FROM messages m JOIN profiles u ON u.id = m.sender_user_id
+                   WHERE m.conversation_id = ? AND m.created_at <= ?
+                   ORDER BY (CASE WHEN m.sender_user_id = ? THEN 0 ELSE 1 END), m.created_at DESC
+                   LIMIT 1`
+                )
+                .get<{ body: string; nickname: string }>(String(mr.conversation_id), mr.created_at, reportedUserId ?? ''),
+            ]);
+            reportedUserHandle = target ? `@${target.nickname} • ${target.college}` : null;
+            messageCount = Number(countRow?.cnt ?? 0);
+            if (previewRow) {
+              const body = String(previewRow.body).replace(/\s+/g, ' ').trim();
+              preview = {
+                senderHandle: `@${previewRow.nickname}`,
+                body: body.length > 140 ? `${body.slice(0, 139)}…` : body,
+              };
+            }
           }
 
           return {
@@ -4080,8 +4177,10 @@ export function createApiRouter(): express.Router {
             reason: String(mr.reason),
             notes: String(mr.notes),
             status: String(mr.status),
-            transcript,
+            preview,
+            messageCount,
             reportedUserId,
+            reportedUserHandle,
             createdAt: toIso(mr.created_at),
           };
         })
@@ -4135,6 +4234,53 @@ export function createApiRouter(): express.Router {
           isSuspended: Boolean(u.is_suspended),
           createdAt: toIso(u.created_at),
         })),
+      });
+    })
+  );
+
+  // Full conversation behind a flagged chat, for the moderator's "View Details" dialog.
+  router.get(
+    '/admin/reports/:id/conversation',
+    requireModerator,
+    asyncHandler(async (req: AuthedRequest, res) => {
+      res.setHeader('Cache-Control', 'private, no-store');
+      const id = parseUuid(req.params.id);
+      if (!id) {
+        res.status(400).json({ error: 'Invalid report ID.' });
+        return;
+      }
+      const flag = await db
+        .prepare(`SELECT conversation_id, reported_by_user_id FROM moderation_flags WHERE id = ? AND target_type = 'chat'`)
+        .get<{ conversation_id: string; reported_by_user_id: string }>(id);
+      if (!flag) {
+        res.status(404).json({ error: 'Flagged chat not found.' });
+        return;
+      }
+      const rows = await db
+        .prepare(
+          `SELECT m.id, m.body, m.created_at, m.sender_user_id, u.nickname, u.college
+           FROM messages m JOIN profiles u ON u.id = m.sender_user_id
+           WHERE m.conversation_id = ? ORDER BY m.created_at ASC LIMIT 500`
+        )
+        .all<{ id: string; body: string; created_at: unknown; sender_user_id: string; nickname: string; college: string }>(
+          String(flag.conversation_id)
+        );
+      await recordAuditLog({
+        actorUserId: req.user!.id,
+        action: 'flagged_chat_viewed',
+        entityType: 'moderation_flag',
+        entityId: id,
+        metadata: { conversationId: String(flag.conversation_id) },
+      });
+      res.json({
+        messages: rows.map((m) => ({
+          id: String(m.id),
+          senderHandle: `@${m.nickname} • ${m.college}`,
+          isReporter: String(m.sender_user_id) === String(flag.reported_by_user_id),
+          body: String(m.body),
+          createdAt: toIso(m.created_at),
+        })),
+        truncated: rows.length === 500,
       });
     })
   );
@@ -4357,6 +4503,7 @@ export function createApiRouter(): express.Router {
       const rows = await db
         .prepare(
           `SELECT f.id, f.user_id, f.name, f.email, f.kind, f.subject, f.message, f.page_url, f.status, f.created_at,
+                  f.photo_storage_path,
                   p.nickname AS user_nickname, p.email AS user_email
            FROM feedback f
            LEFT JOIN profiles p ON p.id = f.user_id
@@ -4382,6 +4529,7 @@ export function createApiRouter(): express.Router {
           userNickname: r.user_nickname ? String(r.user_nickname) : null,
           userEmail: r.user_email ? String(r.user_email) : null,
           pagePath: r.page_url ? String(r.page_url) : null,
+          photoUrl: r.photo_storage_path ? `/api/admin/feedback/${String(r.id)}/photo` : null,
           status: String(r.status),
           createdAt: toIso(r.created_at),
         })),
@@ -4404,13 +4552,16 @@ export function createApiRouter(): express.Router {
         res.status(400).json({ error: 'Status must be new, reviewed or resolved.' });
         return;
       }
-      const result = await db
-        .prepare('UPDATE feedback SET status = ?, updated_at = ? WHERE id = ?')
-        .run(next, new Date().toISOString(), id);
-      if (!result.changes) {
+      const entry = await db.prepare('SELECT kind FROM feedback WHERE id = ?').get<{ kind: string }>(id);
+      if (!entry) {
         res.status(404).json({ error: 'Feedback not found.' });
         return;
       }
+      if (!allowedFeedbackStatuses(String(entry.kind)).includes(next)) {
+        res.status(400).json({ error: 'Only bug reports can be marked resolved.' });
+        return;
+      }
+      await db.prepare('UPDATE feedback SET status = ?, updated_at = ? WHERE id = ?').run(next, new Date().toISOString(), id);
       res.json({ ok: true, status: next });
     })
   );
@@ -4424,12 +4575,53 @@ export function createApiRouter(): express.Router {
         res.status(400).json({ error: 'Invalid feedback ID.' });
         return;
       }
-      const result = await db.prepare('DELETE FROM feedback WHERE id = ?').run(id);
-      if (!result.changes) {
+      const entry = await db
+        .prepare('SELECT photo_storage_path, preview_storage_path FROM feedback WHERE id = ?')
+        .get<{ photo_storage_path: string | null; preview_storage_path: string | null }>(id);
+      if (!entry) {
         res.status(404).json({ error: 'Feedback not found.' });
         return;
       }
+      await withTransaction(async () => {
+        if (entry.photo_storage_path) {
+          await enqueueMediaDeletionJob({
+            entityType: 'media_upload',
+            originalStoragePath: entry.photo_storage_path,
+            previewStoragePath: entry.preview_storage_path,
+          });
+        }
+        await db.prepare('DELETE FROM feedback WHERE id = ?').run(id);
+      });
       res.json({ ok: true });
+    })
+  );
+
+  // The photo attached to a bug report. Moderators only; never cached.
+  router.get(
+    '/admin/feedback/:id/photo',
+    requireModerator,
+    asyncHandler(async (req: AuthedRequest, res) => {
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      const id = parseUuid(req.params.id);
+      if (!id) {
+        res.status(400).json({ error: 'Invalid feedback ID.' });
+        return;
+      }
+      const entry = await db
+        .prepare('SELECT photo_storage_path FROM feedback WHERE id = ?')
+        .get<{ photo_storage_path: string | null }>(id);
+      if (!entry?.photo_storage_path) {
+        res.status(404).json({ error: 'This report has no photo.' });
+        return;
+      }
+      const orig = await readOriginalStorageBuffer(String(entry.photo_storage_path));
+      if (!orig) {
+        res.status(404).json({ error: 'Photo not found.' });
+        return;
+      }
+      res.setHeader('Content-Type', orig.mime);
+      res.send(orig.buffer);
     })
   );
 

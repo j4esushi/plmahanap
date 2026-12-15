@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
-import { CheckCircle2, Loader2, MessageSquareHeart, Send } from 'lucide-react';
-import { apiFetch, ApiError } from '../api/client.ts';
+import React, { useEffect, useRef, useState } from 'react';
+import { Camera, CheckCircle2, Loader2, MessageSquareHeart, Send, X } from 'lucide-react';
+import { apiFetch, ApiError, imageFileToDataUrl } from '../api/client.ts';
 import { useAuth } from '../context/AuthContext.tsx';
 import { useFormValidation } from '../hooks/useFormValidation.ts';
 import { FieldError, RequiredLegend, RequiredMark } from './form/FormParts.tsx';
@@ -30,11 +30,41 @@ export function FeedbackSection(): React.JSX.Element {
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
   const [website, setWebsite] = useState(''); // honeypot, hidden from people
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const photoInputRef = useRef<HTMLInputElement>(null);
+  const isBug = kind === 'bug';
+
+  // Local preview of the chosen screenshot; the object URL is released when it changes.
+  useEffect(() => {
+    if (!photoFile) {
+      setPhotoPreview(null);
+      return;
+    }
+    const url = URL.createObjectURL(photoFile);
+    setPhotoPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [photoFile]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
 
-  const { errors, validate, handleChange, fieldProps } = useFormValidation();
+  const { errors, validate, handleChange, fieldProps, setFieldError } = useFormValidation();
+
+  const clearPhoto = () => {
+    setPhotoFile(null);
+    if (photoInputRef.current) photoInputRef.current.value = '';
+  };
+
+  const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0] ?? null;
+    if (file && !file.type.startsWith('image/')) {
+      clearPhoto();
+      setFieldError('photo', 'Please choose an image file (PNG, JPG or WebP).');
+      return;
+    }
+    setPhotoFile(file);
+  };
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -54,6 +84,19 @@ export function FeedbackSection(): React.JSX.Element {
     }
     setSubmitting(true);
     try {
+      let photo: string | undefined;
+      if (isBug) {
+        if (!photoFile) {
+          setFieldError('photo', 'Please attach a screenshot or photo of the bug.');
+          return;
+        }
+        try {
+          photo = await imageFileToDataUrl(photoFile);
+        } catch (err) {
+          setFieldError('photo', err instanceof Error ? err.message : 'This image could not be processed.');
+          return;
+        }
+      }
       await apiFetch('/api/feedback', {
         method: 'POST',
         body: JSON.stringify({
@@ -63,6 +106,7 @@ export function FeedbackSection(): React.JSX.Element {
           subject,
           message,
           website,
+          photo,
           pagePath: window.location.pathname,
         }),
       });
@@ -72,6 +116,7 @@ export function FeedbackSection(): React.JSX.Element {
       setKind('');
       setSubject('');
       setMessage('');
+      clearPhoto();
     } catch (err) {
       setError(
         err instanceof ApiError ? err.message : 'We could not send your feedback. Check your connection and try again.'
@@ -233,6 +278,64 @@ export function FeedbackSection(): React.JSX.Element {
                   {message.length.toLocaleString()} / {MESSAGE_MAX.toLocaleString()}
                 </span>
               </label>
+
+              {isBug && (
+                <div className="flex flex-col gap-1.5">
+                  <span id="feedback-photo-label" className="font-label text-label-md text-on-surface">
+                    Screenshot or Photo of the Bug
+                    <RequiredMark />
+                  </span>
+                  <label className="border border-dashed border-outline rounded-lg p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-surface-muted/40 hover:bg-surface-muted cursor-pointer transition-colors">
+                    <input
+                      ref={photoInputRef}
+                      type="file"
+                      name="photo"
+                      accept="image/png,image/jpeg,image/webp,image/*"
+                      required
+                      data-required-message="Please attach a screenshot or photo of the bug."
+                      aria-labelledby="feedback-photo-label"
+                      {...fieldProps('photo', 'feedback-photo-hint')}
+                      className="sr-only"
+                      onChange={handlePhotoChange}
+                    />
+                    <div className="flex items-center gap-3 min-w-0">
+                      {photoPreview ? (
+                        <img
+                          src={photoPreview}
+                          alt="Selected screenshot preview"
+                          className="w-12 h-12 rounded object-cover border border-outline-variant shrink-0"
+                        />
+                      ) : (
+                        <span className="w-10 h-10 rounded-full bg-primary-container text-on-primary-container flex items-center justify-center shrink-0">
+                          <Camera className="w-5 h-5" aria-hidden="true" />
+                        </span>
+                      )}
+                      <div className="min-w-0">
+                        <p className="font-label text-label-md text-on-surface truncate">
+                          {photoFile ? photoFile.name : 'Attach a screenshot showing the problem'}
+                        </p>
+                        <p id="feedback-photo-hint" className="font-body text-body-sm text-on-surface-muted">
+                          PNG, JPG or WebP up to 20MB (auto-compressed)
+                        </p>
+                      </div>
+                    </div>
+                    <span className="self-start sm:self-auto px-3 py-1.5 rounded bg-surface border border-outline-variant font-label text-label-sm text-primary shrink-0">
+                      {photoFile ? 'Change Photo' : 'Choose Photo'}
+                    </span>
+                  </label>
+                  {photoFile && (
+                    <button
+                      type="button"
+                      onClick={clearPhoto}
+                      className="self-start inline-flex items-center gap-1 font-label text-label-sm text-on-surface-muted hover:text-on-surface"
+                    >
+                      <X className="w-3.5 h-3.5" aria-hidden="true" />
+                      Remove photo
+                    </button>
+                  )}
+                  <FieldError id="photo-error" message={errors.photo} />
+                </div>
+              )}
 
               {/* Honeypot: hidden from people and screen readers; bots tend to fill it. */}
               <div aria-hidden="true" className="absolute -left-[9999px] w-px h-px overflow-hidden">

@@ -24,7 +24,7 @@ import { VerifyOwnershipModal } from '../components/VerifyOwnershipModal.tsx';
 import { useAuth } from '../context/AuthContext.tsx';
 import { useRouter } from '../context/RouterContext.tsx';
 import { getBuildingByCodeOrName, getDistinctLandmark, hasExactPin, getDisplayFloor } from '../shared/domain.ts';
-import type { PublicItemDTO } from '../shared/filters.ts';
+import { isItemActiveStatus, type PublicItemDTO } from '../shared/filters.ts';
 
 interface ItemDetailsPageProps {
   ticketOrId: string;
@@ -64,7 +64,7 @@ export function ItemDetailsPage({ ticketOrId }: ItemDetailsPageProps) {
         viewerThreadId: string | null;
       }>(`/api/items/${encodeURIComponent(ticketOrId)}`);
       setItem(res.item);
-      setSimilarItems(res.similarItems || []);
+      setSimilarItems((res.similarItems || []).filter((s) => isItemActiveStatus(s.status)));
       setViewerClaim(res.viewerClaim);
       setViewerThreadId(res.viewerThreadId);
     } catch (err) {
@@ -77,6 +77,31 @@ export function ItemDetailsPage({ ticketOrId }: ItemDetailsPageProps) {
   useEffect(() => {
     void loadItem();
   }, [loadItem]);
+
+  // Keep "Possible matches & nearby items" current: an item resolved elsewhere (returned or
+  // closed) drops out within a minute, or as soon as this tab is focused again, with no reload.
+  useEffect(() => {
+    let cancelled = false;
+    const refreshNearby = async () => {
+      if (document.visibilityState !== 'visible') return;
+      try {
+        const res = await apiFetch<{ similarItems: PublicItemDTO[] }>(`/api/items/${encodeURIComponent(ticketOrId)}`);
+        if (!cancelled) setSimilarItems((res.similarItems || []).filter((s) => isItemActiveStatus(s.status)));
+      } catch {
+        // A failed background refresh keeps the current list; the next one tries again.
+      }
+    };
+    const timer = window.setInterval(() => void refreshNearby(), 60_000);
+    const onVisible = () => void refreshNearby();
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+    };
+  }, [ticketOrId]);
 
   const itemTitle = item ? `${item.title} (${item.ticketId})` : null;
   useEffect(() => {

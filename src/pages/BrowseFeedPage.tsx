@@ -46,14 +46,14 @@ export function BrowseFeedPage() {
     return () => window.clearTimeout(t);
   }, [searchQuery]);
 
-  const buildQuery = (offset: number) => {
+  const buildQuery = (offset: number, limit = PAGE_SIZE) => {
     const params = new URLSearchParams({
       type: activeType,
       status: activeStatus,
       category: activeCat,
       building,
       custody,
-      limit: String(PAGE_SIZE),
+      limit: String(limit),
       offset: String(offset),
     });
     if (debouncedQuery) params.set('q', debouncedQuery);
@@ -83,6 +83,43 @@ export function BrowseFeedPage() {
     // buildQuery only reads the filter values listed here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reloadNonce, activeType, activeStatus, activeCat, building, custody, debouncedQuery]);
+
+  // Items resolved while this page is open (returned or closed) leave the Active list on the
+  // next background refresh: every minute while visible, and whenever the tab regains focus.
+  const loadedCount = items.length;
+  useEffect(() => {
+    if (activeStatus !== 'active' || loading) return;
+    let cancelled = false;
+    const refresh = async () => {
+      if (document.visibilityState !== 'visible') return;
+      try {
+        const limit = Math.min(60, Math.max(PAGE_SIZE, loadedCount));
+        const res = await apiFetch<ItemsPage>(buildQuery(0, limit));
+        if (cancelled) return;
+        setItems((prev) => {
+          const fresh = new Set(res.items.map((i) => i.id));
+          // Rows beyond the refreshed window are kept unless they just reappeared inside it.
+          return [...res.items, ...prev.slice(limit).filter((i) => !fresh.has(i.id))];
+        });
+        setMatchCount(res.matchCount);
+        if (loadedCount <= limit) setHasMore(res.hasMore);
+      } catch {
+        // Keep the current list; the next refresh tries again.
+      }
+    };
+    const timer = window.setInterval(() => void refresh(), 60_000);
+    const onVisible = () => void refresh();
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+    };
+    // buildQuery only reads the filter values listed here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeStatus, loading, loadedCount, activeType, activeCat, building, custody, debouncedQuery]);
 
   const loadMore = async () => {
     setLoadingMore(true);

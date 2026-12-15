@@ -12,6 +12,8 @@ export interface AdminFeedbackDTO {
   userNickname: string | null;
   userEmail: string | null;
   pagePath: string | null;
+  /** Moderator-only URL of the screenshot attached to a bug report. */
+  photoUrl: string | null;
   status: 'new' | 'reviewed' | 'resolved' | string;
   createdAt: string;
 }
@@ -93,7 +95,7 @@ export function AdminFeedbackPanel({ onNewCountChange }: { onNewCountChange?: (c
   const filters: Array<{ id: StatusFilter; label: string }> = [
     { id: 'new', label: `New (${counts.new ?? 0})` },
     { id: 'reviewed', label: `Reviewed (${counts.reviewed ?? 0})` },
-    { id: 'resolved', label: `Resolved (${counts.resolved ?? 0})` },
+    { id: 'resolved', label: `Resolved bugs (${counts.resolved ?? 0})` },
     { id: 'all', label: `All (${total})` },
   ];
 
@@ -178,6 +180,22 @@ export function AdminFeedbackPanel({ onNewCountChange }: { onNewCountChange?: (c
                     {isOpen ? 'Show less' : 'Show full message'}
                   </button>
                 )}
+                {f.photoUrl && (
+                  <a
+                    href={f.photoUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="self-start block rounded-lg border border-outline-variant overflow-hidden hover:opacity-90"
+                    aria-label={`Open the photo attached to "${f.subject}" in a new tab`}
+                  >
+                    <img
+                      src={f.photoUrl}
+                      alt={`Screenshot attached to the bug report "${f.subject}"`}
+                      loading="lazy"
+                      className="block max-h-48 max-w-full sm:max-w-sm object-contain bg-surface-muted"
+                    />
+                  </a>
+                )}
                 <p className="font-body text-body-sm text-on-surface-muted break-words">
                   From {f.name || (f.userNickname ? `@${f.userNickname}` : 'an anonymous visitor')}
                   {f.userNickname && f.name ? ` (signed in as @${f.userNickname})` : ''}
@@ -204,7 +222,8 @@ export function AdminFeedbackPanel({ onNewCountChange }: { onNewCountChange?: (c
                       Mark reviewed
                     </button>
                   )}
-                  {f.status !== 'resolved' && (
+                  {/* Only bug reports have a resolution; other feedback is just reviewed. */}
+                  {f.kind === 'bug' && f.status !== 'resolved' && (
                     <button
                       type="button"
                       disabled={busy === f.id}

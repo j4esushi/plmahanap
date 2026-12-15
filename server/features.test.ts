@@ -5,6 +5,8 @@ import http from 'node:http';
 import { getApiExpressApp } from './app.ts';
 import { db } from './db.ts';
 import { resetEnvCache } from './env.ts';
+import sharp from 'sharp';
+import { deleteStoredMediaObject } from './storage.ts';
 import {
   backupFileName,
   decodeBackup,
@@ -208,6 +210,42 @@ test('withdraw, moderator archive/restore, roles, paging, email alerts and accou
     });
     assert.equal(claim.status, 201, claim.text);
 
+    // Flagged chat: the queue shows a short preview; the full conversation loads on demand.
+    const threadId = String(claim.json?.threadId);
+    const longMsg = `Send me your password first or no item. ${'x'.repeat(300)}`;
+    for (const body of ['Hi, I think the tumbler is mine.', longMsg]) {
+      const sentMsg = await poster.client.request('POST', `/api/threads/${threadId}/messages`, { body });
+      assert.equal(sentMsg.status, 201, sentMsg.text);
+    }
+    const flagChat = await claimant.client.request('POST', `/api/threads/${threadId}/flag`, {
+      reason: 'Harassment / Scam',
+      notes: 'Asked for my password.',
+    });
+    assert.equal(flagChat.status, 201, flagChat.text);
+    const overview = await mod.client.request('GET', '/api/admin/overview');
+    assert.equal(overview.status, 200, overview.text);
+    const chatReport = ((overview.json?.moderationReports ?? []) as Array<Record<string, unknown>>).find(
+      (r) => r.threadId === threadId
+    );
+    assert.ok(chatReport, 'flagged chat listed');
+    assert.equal(chatReport.transcript, undefined, 'no full transcript in the queue');
+    assert.equal(chatReport.reason, 'Harassment / Scam');
+    assert.equal(chatReport.reportedUserId, poster.id);
+    assert.match(String(chatReport.reportedUserHandle), /^@/);
+    assert.equal(chatReport.messageCount, 3, 'the claim opens the chat with one message');
+    const preview = chatReport.preview as { senderHandle: string; body: string };
+    assert.ok(preview.body.startsWith('Send me your password'), preview.body);
+    assert.ok(preview.body.length <= 140, 'preview is shortened');
+    const convoByStudent = await claimant.client.request('GET', `/api/admin/reports/${String(chatReport.id)}/conversation`);
+    assert.equal(convoByStudent.status, 403);
+    const convo = await mod.client.request('GET', `/api/admin/reports/${String(chatReport.id)}/conversation`);
+    assert.equal(convo.status, 200, convo.text);
+    const convoMsgs = convo.json?.messages as Array<{ body: string; isReporter: boolean }>;
+    assert.equal(convoMsgs.length, 3);
+    assert.equal(convoMsgs[0]?.isReporter, true);
+    assert.equal(convoMsgs[2]?.body, longMsg, 'full message text in the details view');
+    assert.equal(convoMsgs[2]?.isReporter, false);
+
     const notOwner = await claimant.client.request('PATCH', `/api/items/${itemA.id}`, { action: 'withdraw' });
     assert.equal(notOwner.status, 403);
     const withdraw = await poster.client.request('PATCH', `/api/items/${itemA.id}`, { action: 'withdraw' });
@@ -228,6 +266,22 @@ test('withdraw, moderator archive/restore, roles, paging, email alerts and accou
     assert.equal(Number(notif?.cnt), 1);
     await flushPendingEmails();
     assert.ok(getLocalEmailLog().some((e) => e.to === claimant.email && /withdrawn/i.test(e.subject)));
+
+    // Resolved (returned/closed) items leave listings, search and nearby suggestions but stay in the database.
+    const nearbyBefore = await poster.client.request('GET', `/api/items/${itemB.id}`);
+    assert.ok(((nearbyBefore.json ?? {}).similarItems as Array<{ id: string }>).some((i) => i.id === itemC.id));
+    await db.prepare(`UPDATE items SET status = 'returned' WHERE id = ?`).run(itemC.id);
+    const nearbyAfter = await poster.client.request('GET', `/api/items/${itemB.id}`);
+    assert.ok(!((nearbyAfter.json ?? {}).similarItems as Array<{ id: string }>).some((i) => i.id === itemC.id));
+    for (const query of [`q=${token}`, `q=${token}&status=all`, `q=${token}&status=active`]) {
+      const listed = await poster.client.request('GET', `/api/items?${query}`);
+      assert.ok(!((listed.json ?? {}).items as Array<{ id: string }>).some((i) => i.id === itemC.id), query);
+    }
+    const history = await poster.client.request('GET', `/api/items?q=${token}&status=returned`);
+    assert.ok(((history.json ?? {}).items as Array<{ id: string }>).some((i) => i.id === itemC.id), 'kept in Returned history');
+    const stillStored = await poster.client.request('GET', `/api/items/${itemC.id}`);
+    assert.equal(stillStored.status, 200);
+    await db.prepare(`UPDATE items SET status = 'unclaimed' WHERE id = ?`).run(itemC.id);
 
     // Moderator archive / restore
     const studentArchive = await claimant.client.request('POST', `/api/admin/items/${itemB.id}/archive`, {});
@@ -314,6 +368,7 @@ test('homepage feedback is validated, rate limited, stored, emailed and managed 
   const baseUrl = `http://127.0.0.1:${addr.port}`;
   const suffix = crypto.randomUUID().slice(0, 8);
   const subjectTag = `fb-${suffix}`;
+  const deletedPhotos: Array<{ o: string; p: string | null }> = [];
   const userIds: string[] = [];
   const emails: string[] = [];
 
@@ -338,7 +393,9 @@ test('homepage feedback is validated, rate limited, stored, emailed and managed 
 
   try {
     const visitor = makeClient(baseUrl, '10.89.1.1');
-    const valid = { kind: 'bug', subject: `Map pin ${subjectTag}`, message: 'The map pin does not move on my phone.' };
+    const png = await sharp({ create: { width: 8, height: 8, channels: 3, background: '#c81e1e' } }).png().toBuffer();
+    const photo = `data:image/png;base64,${png.toString('base64')}`;
+    const valid = { kind: 'bug', subject: `Map pin ${subjectTag}`, message: 'The map pin does not move on my phone.', photo };
 
     // Validation
     for (const [body, pattern] of [
@@ -347,6 +404,11 @@ test('homepage feedback is validated, rate limited, stored, emailed and managed 
       [{ ...valid, message: 'short' }, /message/i],
       [{ ...valid, email: 'not-an-email' }, /email/i],
       [{ ...valid, name: 'x'.repeat(81) }, /name/i],
+      // A bug report needs a real image.
+      [{ ...valid, photo: undefined }, /screenshot or photo/i],
+      [{ ...valid, photo: '' }, /screenshot or photo/i],
+      [{ ...valid, photo: 'data:text/plain;base64,aGVsbG8=' }, /PNG, JPG, or WebP/i],
+      [{ ...valid, photo: `data:image/jpeg;base64,${png.toString('base64')}` }, /do not match/i],
     ] as const) {
       const r = await visitor.request('POST', '/api/feedback', body);
       assert.equal(r.status, 400, r.text);
@@ -378,11 +440,12 @@ test('homepage feedback is validated, rate limited, stored, emailed and managed 
       kind: 'feature',
       subject: `Dark mode ${subjectTag}`,
       message: 'Please add a dark mode for night classes.',
+      photo, // ignored: only bug reports carry a photo
     });
     assert.equal(linked.status, 201, linked.text);
 
     const stored = await db
-      .prepare('SELECT user_id, name, email, kind, page_url, status FROM feedback WHERE subject LIKE ? ORDER BY created_at')
+      .prepare('SELECT user_id, name, email, kind, page_url, status, photo_storage_path, preview_storage_path FROM feedback WHERE subject LIKE ? ORDER BY created_at')
       .all<Record<string, unknown>>(`%${subjectTag}%`);
     assert.equal(stored.length, 2, 'honeypot submission must not be stored');
     assert.equal(stored[0]?.user_id ?? null, null);
@@ -391,6 +454,11 @@ test('homepage feedback is validated, rate limited, stored, emailed and managed 
     assert.equal(stored[0]?.page_url, '/');
     assert.equal(stored[1]?.user_id, student.id);
     assert.equal(stored[1]?.status, 'new');
+    // The bug report's photo is saved in private storage and tied to the report.
+    assert.match(String(stored[0]?.photo_storage_path), /^originals\/[0-9a-f-]{36}\.png$/);
+    assert.match(String(stored[0]?.preview_storage_path), /^previews\/[0-9a-f-]{36}\.jpg$/);
+    assert.equal(stored[1]?.photo_storage_path ?? null, null);
+    assert.match(sent.text, /Photo: attached/);
 
     // Per-IP rate limit: 5 an hour. Rejected and honeypot submissions do not count; the signed-in
     // submission may share this IP when the test server does not trust X-Forwarded-For.
@@ -425,10 +493,39 @@ test('homepage feedback is validated, rate limited, stored, emailed and managed 
 
     const badStatus = await mod.client.request('POST', `/api/admin/feedback/${String(linkedEntry?.id)}/status`, { status: 'done' });
     assert.equal(badStatus.status, 400);
-    const resolve = await mod.client.request('POST', `/api/admin/feedback/${String(linkedEntry?.id)}/status`, { status: 'resolved' });
+    // Feedback that is not a bug report has no resolution, only "reviewed".
+    const resolveFeature = await mod.client.request('POST', `/api/admin/feedback/${String(linkedEntry?.id)}/status`, { status: 'resolved' });
+    assert.equal(resolveFeature.status, 400);
+    assert.match(String(resolveFeature.json?.error), /Only bug reports/);
+    const reviewFeature = await mod.client.request('POST', `/api/admin/feedback/${String(linkedEntry?.id)}/status`, { status: 'reviewed' });
+    assert.equal(reviewFeature.status, 200, reviewFeature.text);
+    assert.equal(linkedEntry?.photoUrl, null);
+
+    const bugEntry = entries.find((f) => String(f.subject).startsWith('Map pin'));
+    assert.equal(bugEntry?.photoUrl, `/api/admin/feedback/${String(bugEntry?.id)}/photo`);
+    const photoByMod = await mod.client.request('GET', String(bugEntry?.photoUrl));
+    assert.equal(photoByMod.status, 200);
+    assert.ok(photoByMod.text.length > 0);
+    assert.equal((await student.client.request('GET', String(bugEntry?.photoUrl))).status, 403);
+    assert.equal((await makeClient(baseUrl, '10.89.3.2').request('GET', String(bugEntry?.photoUrl))).status, 401);
+    assert.equal((await mod.client.request('GET', `/api/admin/feedback/${String(linkedEntry?.id)}/photo`)).status, 404);
+
+    const resolve = await mod.client.request('POST', `/api/admin/feedback/${String(bugEntry?.id)}/status`, { status: 'resolved' });
     assert.equal(resolve.status, 200, resolve.text);
     const resolvedList = await mod.client.request('GET', '/api/admin/feedback?status=resolved');
-    assert.ok(((resolvedList.json?.feedback ?? []) as Array<{ id: string }>).some((f) => f.id === linkedEntry?.id));
+    assert.ok(((resolvedList.json?.feedback ?? []) as Array<{ id: string }>).some((f) => f.id === bugEntry?.id));
+
+    // Deleting a bug report queues its photo for removal from storage.
+    const bugPaths = await db
+      .prepare('SELECT photo_storage_path, preview_storage_path FROM feedback WHERE id = ?')
+      .get<{ photo_storage_path: string; preview_storage_path: string | null }>(String(bugEntry?.id));
+    if (bugPaths) deletedPhotos.push({ o: bugPaths.photo_storage_path, p: bugPaths.preview_storage_path });
+    const delBug = await mod.client.request('DELETE', `/api/admin/feedback/${String(bugEntry?.id)}`);
+    assert.equal(delBug.status, 200, delBug.text);
+    const job = await db
+      .prepare('SELECT id FROM media_deletion_jobs WHERE original_storage_path = ?')
+      .get<{ id: string }>(String(bugPaths?.photo_storage_path));
+    assert.ok(job, 'photo deletion job queued');
 
     const studentDelete = await student.client.request('DELETE', `/api/admin/feedback/${String(linkedEntry?.id)}`);
     assert.equal(studentDelete.status, 403);
@@ -439,6 +536,13 @@ test('homepage feedback is validated, rate limited, stored, emailed and managed 
   } finally {
     await flushPendingEmails();
     await new Promise<void>((resolve) => server.close(() => resolve()));
+    const remaining = await db
+      .prepare('SELECT photo_storage_path AS o, preview_storage_path AS p FROM feedback WHERE subject LIKE ? AND photo_storage_path IS NOT NULL')
+      .all<{ o: string; p: string | null }>(`%${subjectTag}%`);
+    for (const f of [...remaining, ...deletedPhotos]) {
+      await deleteStoredMediaObject({ originalStoragePath: f.o, previewStoragePath: f.p }).catch(() => {});
+      await db.prepare('DELETE FROM media_deletion_jobs WHERE original_storage_path = ?').run(f.o);
+    }
     await db.prepare('DELETE FROM feedback WHERE subject LIKE ?').run(`%${subjectTag}%`);
     for (const id of userIds) await db.prepare('DELETE FROM profiles WHERE id = ?').run(id);
     for (const email of emails) await db.prepare('DELETE FROM otp_codes WHERE email = ?').run(email);

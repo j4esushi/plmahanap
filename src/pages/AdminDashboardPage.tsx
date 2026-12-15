@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '../api/client.ts';
 import { AdminFeedbackPanel } from '../components/AdminFeedbackPanel.tsx';
+import { FlaggedChatDetailsModal } from '../components/FlaggedChatDetailsModal.tsx';
 import { useAuth } from '../context/AuthContext.tsx';
 import { useRouter } from '../context/RouterContext.tsx';
 import { getBuildingByCodeOrName } from '../shared/domain.ts';
@@ -32,8 +33,10 @@ interface ModerationReportDTO {
   reason: string;
   notes: string;
   status: string;
-  transcript: Array<{ senderHandle: string; body: string }>;
+  preview: { senderHandle: string; body: string } | null;
+  messageCount: number;
   reportedUserId: string | null;
+  reportedUserHandle: string | null;
   createdAt: string;
 }
 
@@ -65,6 +68,7 @@ export function AdminDashboardPage() {
 
   const [activeNav, setActiveNav] = useState<AdminSection>('overview');
   const [modTab, setModTab] = useState<'listings' | 'chats'>('listings');
+  const [chatDetailsId, setChatDetailsId] = useState<string | null>(null);
   const [itemFilter, setItemFilter] = useState('');
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [newFeedbackCount, setNewFeedbackCount] = useState(0);
@@ -195,6 +199,7 @@ export function AdminDashboardPage() {
 
   const listingReports = reports.filter((r) => r.targetType === 'listing');
   const chatReports = reports.filter((r) => r.targetType === 'chat');
+  const chatDetails = chatDetailsId ? chatReports.find((r) => r.id === chatDetailsId) ?? null : null;
   const openQueueCount = reports.filter((r) => r.status === 'open').length;
 
   const filteredDropOffLogs = dropOffLogs.filter((it) => {
@@ -551,7 +556,7 @@ export function AdminDashboardPage() {
                     ) : (
                       listingReports.map((r) => (
                         <div key={r.id} className="py-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
-                          <div className="space-y-1">
+                          <div className="space-y-1 min-w-0">
                             <div className="flex items-center gap-2">
                               <span className="font-mono text-mono-sm text-on-surface-muted">{r.reportCode}</span>
                               <span
@@ -566,10 +571,10 @@ export function AdminDashboardPage() {
                                 {r.status === 'open' ? r.reason : r.status === 'resolved' ? 'Resolved' : 'Archived'}
                               </span>
                             </div>
-                            <p className="font-title text-title-md text-on-surface">
+                            <p className="font-title text-title-md text-on-surface break-words">
                               {r.itemTitle || r.ticketId} · Reported by {r.reporterHandle}
                             </p>
-                            <p className="font-body text-body-sm text-on-surface-muted">Note: {r.notes}</p>
+                            <p className="font-body text-body-sm text-on-surface-muted line-clamp-2 break-words" title={r.notes}>Note: {r.notes}</p>
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
                             <button
@@ -594,58 +599,74 @@ export function AdminDashboardPage() {
                     )}
                   </div>
                 ) : (
-                  <div className="space-y-4">
+                  <>
                     {chatReports.length === 0 ? (
                       <p className="py-4 font-body text-body-sm text-on-surface-muted">No flagged chats.</p>
                     ) : (
-                      chatReports.map((r) => (
-                        <div key={r.id} className="rounded-lg border border-outline-variant bg-surface-muted/50 p-4 space-y-3">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex items-center gap-2">
-                              <span className="font-mono text-mono-sm text-on-surface-muted">{r.reportCode}</span>
-                              <span className="px-2.5 py-0.5 rounded-full bg-lost-container text-on-lost-container font-label text-label-sm">
-                                {r.reason}
-                              </span>
+                      <ul className="divide-y divide-outline-variant border-y border-outline-variant">
+                        {chatReports.map((r) => (
+                          <li
+                            key={r.id}
+                            className="py-3 grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-2 md:items-center"
+                          >
+                            <div className="min-w-0 space-y-1">
+                              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                <span className="font-mono text-mono-sm text-on-surface">{r.reportCode}</span>
+                                <span className="max-w-full truncate px-2 py-0.5 rounded-full bg-lost-container text-on-lost-container font-label text-label-sm">
+                                  {r.reason}
+                                </span>
+                                {r.status !== 'open' && (
+                                  <span
+                                    className={`px-2 py-0.5 rounded-full font-label text-label-sm ${
+                                      r.status === 'resolved'
+                                        ? 'bg-found-container text-on-found-container'
+                                        : 'bg-surface-muted text-on-surface-muted'
+                                    }`}
+                                  >
+                                    {r.status === 'resolved' ? 'Account suspended' : 'Dismissed'}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="font-body text-body-sm text-on-surface-muted truncate">
+                                <span className="text-on-surface">{r.reportedUserHandle ?? 'Reported user not identified'}</span>
+                                {' · '}
+                                <span title={r.threadId ?? undefined}>
+                                  Thread <span className="font-mono text-mono-sm">{r.threadId ? r.threadId.slice(0, 8) : '—'}</span>
+                                </span>
+                                {r.ticketId ? ` · ${r.ticketId}` : ''}
+                              </p>
+                              <p className="font-body text-body-sm text-on-surface-muted truncate">
+                                {r.preview ? (
+                                  <>
+                                    <span className="text-on-surface">{r.preview.senderHandle}:</span> &ldquo;{r.preview.body}&rdquo;
+                                  </>
+                                ) : (
+                                  'No messages in this conversation.'
+                                )}
+                              </p>
                             </div>
-                            <span className="font-body text-body-sm text-on-surface-muted">
-                              Thread: {r.ticketId || 'Chat'} · Reported by {r.reporterHandle}
-                            </span>
-                          </div>
-                          {r.transcript.length > 0 && (
-                            <div className="bg-surface rounded-lg border border-outline-variant p-3.5 space-y-2 font-body text-body-sm">
-                              {r.transcript.map((line, idx) => (
-                                <p key={idx}>
-                                  <strong className="text-primary">{line.senderHandle}:</strong> &ldquo;{line.body}&rdquo;
-                                </p>
-                              ))}
-                            </div>
-                          )}
-                          <div className="flex flex-wrap items-center justify-end gap-2">
                             <button
                               type="button"
-                              disabled={busyAction !== null || r.status === 'dismissed'}
-                              onClick={() => void handleReportAction(r.id, 'dismiss_chat')}
-                              className="px-3.5 py-1.5 rounded border border-outline-variant bg-surface text-on-surface font-label text-label-sm disabled:opacity-60"
+                              onClick={() => setChatDetailsId(r.id)}
+                              aria-label={`View details of ${r.reportCode}`}
+                              className="justify-self-start md:justify-self-end px-3.5 py-1.5 rounded border border-outline-variant bg-surface text-primary font-label text-label-sm hover:bg-surface-muted"
                             >
-                              {r.status === 'dismissed' ? 'Dismissed' : 'Dismiss Report'}
+                              View Details
                             </button>
-                            <button
-                              type="button"
-                              disabled={busyAction !== null || r.status === 'resolved' || !r.reportedUserId}
-                              onClick={() => void handleReportAction(r.id, 'suspend_user', r.reportedUserId)}
-                              className="px-3.5 py-1.5 rounded bg-lost text-on-lost font-label text-label-sm disabled:opacity-60"
-                            >
-                              {r.status === 'resolved'
-                                ? 'Account Suspended ✓'
-                                : !r.reportedUserId
-                                  ? 'No Target User Identified'
-                                  : 'Suspend Reported Account'}
-                            </button>
-                          </div>
-                        </div>
-                      ))
+                          </li>
+                        ))}
+                      </ul>
                     )}
-                  </div>
+                    {chatDetails && (
+                      <FlaggedChatDetailsModal
+                        report={chatDetails}
+                        busy={busyAction !== null}
+                        onClose={() => setChatDetailsId(null)}
+                        onDismiss={() => void handleReportAction(chatDetails.id, 'dismiss_chat')}
+                        onSuspend={() => void handleReportAction(chatDetails.id, 'suspend_user', chatDetails.reportedUserId)}
+                      />
+                    )}
+                  </>
                 )}
               </section>
 

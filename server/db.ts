@@ -1942,6 +1942,9 @@ export async function initSchema(): Promise<void> {
     if (!cols.some((c) => c.name === column)) await db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${ddl}`);
   };
   await addSqliteColumn('items', 'category_other', 'TEXT');
+  // Bug reports carry a screenshot stored in the private media buckets.
+  await addSqliteColumn('feedback', 'photo_storage_path', 'TEXT');
+  await addSqliteColumn('feedback', 'preview_storage_path', 'TEXT');
   for (const col of ['finder_verified_at', 'approved_at', 'rejected_at', 'returned_at']) {
     await addSqliteColumn('claims', col, 'TEXT');
   }

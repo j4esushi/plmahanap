@@ -121,6 +121,11 @@ export async function compressImageForUpload(file: File): Promise<Blob> {
   throw new Error('This image is too large to upload. Please choose a smaller photo.');
 }
 
+/** Compresses a photo and returns it as a data URL, ready to send inside a JSON request. */
+export async function imageFileToDataUrl(file: File): Promise<string> {
+  return blobToDataUrl(await compressImageForUpload(file));
+}
+
 export async function uploadImageFile(file: File): Promise<string> {
   const prepared = await compressImageForUpload(file);
   const dataUrl = await blobToDataUrl(prepared);
