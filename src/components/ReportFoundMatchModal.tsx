@@ -3,6 +3,8 @@ import { Building2, Camera, MessageSquare, PackageCheck, Send, UserCheck, X } fr
 import { apiFetch, uploadImageFile } from '../api/client.ts';
 import { DESK_LOCATIONS, getBuildingByCodeOrName } from '../shared/domain.ts';
 import type { PublicItemDTO } from '../shared/filters.ts';
+import { useFormValidation } from '../hooks/useFormValidation.ts';
+import { FieldError, RequiredLegend, RequiredMark } from './form/FormParts.tsx';
 
 interface ReportFoundMatchModalProps {
   open: boolean;
@@ -18,11 +20,13 @@ export function ReportFoundMatchModal({ open, item, onClose, onSubmitted }: Repo
   const [note, setNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { errors, validate, handleChange, fieldProps } = useFormValidation();
 
   if (!open) return null;
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (!validate(e.currentTarget)) return;
     if (!photoFile) {
       setError('Please attach a photo of the recovered item.');
       return;
@@ -50,8 +54,7 @@ export function ReportFoundMatchModal({ open, item, onClose, onSubmitted }: Repo
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      style={{ backgroundColor: 'rgba(11, 25, 44, 0.65)' }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-scrim/60"
       role="dialog"
       aria-modal="true"
       aria-labelledby="found-match-title"
@@ -86,16 +89,20 @@ export function ReportFoundMatchModal({ open, item, onClose, onSubmitted }: Repo
           </button>
         </header>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-5">
+        <form onSubmit={handleSubmit} onChange={handleChange} noValidate className="p-6 space-y-5">
+          <RequiredLegend />
           {error && (
-            <div className="rounded-lg border border-lost/30 bg-lost-container px-4 py-2.5 text-body-sm text-on-lost-container font-medium">
+            <div role="alert" className="rounded-lg border border-lost/30 bg-lost-container px-4 py-2.5 text-body-sm text-on-lost-container font-medium">
               {error}
             </div>
           )}
 
           <section className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <span className="font-label text-label-md text-on-surface">Upload Photo of Recovered Item</span>
+              <span id="match-photo-label" className="font-label text-label-md text-on-surface">
+                Upload Photo of Recovered Item
+                <RequiredMark />
+              </span>
               <span className="px-2 py-0.5 rounded-full bg-surface-muted text-primary font-label text-label-sm">
                 Required
               </span>
@@ -103,7 +110,12 @@ export function ReportFoundMatchModal({ open, item, onClose, onSubmitted }: Repo
             <label className="border border-dashed border-outline rounded-lg p-5 flex items-center justify-between gap-3 bg-surface-muted/40 hover:bg-surface-muted cursor-pointer transition-colors">
               <input
                 type="file"
+                name="photo"
                 accept="image/*"
+                required
+                data-required-message="Please attach a photo of the item you found."
+                aria-labelledby="match-photo-label"
+                {...fieldProps('photo')}
                 className="sr-only"
                 onChange={(e) => setPhotoFile(e.target.files?.[0] ?? null)}
               />
@@ -124,10 +136,14 @@ export function ReportFoundMatchModal({ open, item, onClose, onSubmitted }: Repo
                 Choose Photo
               </span>
             </label>
+            <FieldError id="photo-error" message={errors.photo} />
           </section>
 
           <section className="space-y-2.5">
-            <span className="font-label text-label-md text-on-surface block">Where is the item right now?</span>
+            <span className="font-label text-label-md text-on-surface block">
+              Where is the item right now?
+              <RequiredMark />
+            </span>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label className="cursor-pointer">
                 <input
@@ -171,8 +187,13 @@ export function ReportFoundMatchModal({ open, item, onClose, onSubmitted }: Repo
             {custody === 'surrendered' && (
               <div className="pt-1">
                 <label className="flex flex-col gap-1.5">
-                  <span className="font-label text-label-md text-on-surface">Campus Drop-off Point</span>
+                  <span className="font-label text-label-md text-on-surface">
+                    Campus Drop-off Point
+                    <RequiredMark />
+                  </span>
                   <select
+                    name="deskLocation"
+                    required
                     value={deskLocation}
                     onChange={(e) => setDeskLocation(e.target.value)}
                     className="w-full px-3.5 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface"
@@ -190,7 +211,9 @@ export function ReportFoundMatchModal({ open, item, onClose, onSubmitted }: Repo
 
           <section className="space-y-1.5">
             <label className="flex flex-col gap-1.5">
-              <span className="font-label text-label-md text-on-surface">Note to Owner</span>
+              <span className="font-label text-label-md text-on-surface">
+                Note to Owner <span className="font-body text-body-sm text-on-surface-muted">(optional)</span>
+              </span>
               <textarea
                 rows={2}
                 value={note}

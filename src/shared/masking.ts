@@ -3,8 +3,12 @@
  * ownership is proven by the 6-digit code sent to it. Addresses are stored lowercased.
  */
 export const EMAIL_MAX_LENGTH = 254;
+// local@domain.tld. The top-level domain may be letters (com, ph, education...) or an
+// internationalised "xn--" label, so less common but legitimate domains are accepted.
 export const EMAIL_REGEX =
-  /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*\.[A-Za-z]{2,24}$/;
+  /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*\.(?:[A-Za-z]{2,63}|xn--[A-Za-z0-9-]{1,59})$/;
+
+export const EMAIL_FORMAT_ERROR = 'Enter a valid email address, for example name@gmail.com or name@plm.edu.ph.';
 
 export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
@@ -15,6 +19,8 @@ export function isValidEmail(email: string): boolean {
   if (!clean || clean.length > EMAIL_MAX_LENGTH) return false;
   const local = clean.split('@')[0] ?? '';
   if (local.length > 64 || local.startsWith('.') || local.endsWith('.') || local.includes('..')) return false;
+  const domain = clean.slice(clean.lastIndexOf('@') + 1);
+  if (domain.length > 253) return false;
   return EMAIL_REGEX.test(clean);
 }
 

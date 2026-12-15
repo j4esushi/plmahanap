@@ -3,6 +3,8 @@ import { Menu, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.tsx';
 import { useRouter } from '../context/RouterContext.tsx';
 import { DEFAULT_AVATAR_URL } from '../shared/domain.ts';
+import BrandLogo from './BrandLogo.tsx';
+import ThemeToggle from './ThemeToggle.tsx';
 
 export function PublicNavbar() {
   const { user, logout } = useAuth();
@@ -25,7 +27,7 @@ export function PublicNavbar() {
           }}
           className="flex items-center min-w-0"
         >
-          <img src="/assets/images/plmahanap-logo.png" alt="PLMahanap" className="h-8 w-auto max-w-full object-contain" />
+          <BrandLogo className="h-8 w-auto max-w-full" />
         </a>
 
         <nav aria-label="Primary" className="hidden lg:flex items-center gap-1">
@@ -65,6 +67,7 @@ export function PublicNavbar() {
         </nav>
 
         <div className="flex items-center gap-3">
+          <ThemeToggle />
           {user ? (
             <div className="flex items-center gap-2">
               <button
@@ -182,7 +185,7 @@ export function PortalNavbar() {
           }}
           className="flex items-center min-w-0"
         >
-          <img src="/assets/images/plmahanap-logo.png" alt="PLMahanap" className="h-8 w-auto max-w-full object-contain" />
+          <BrandLogo className="h-8 w-auto max-w-full" />
         </a>
 
         <nav aria-label="Primary" className="hidden lg:flex items-center gap-1">
@@ -255,6 +258,7 @@ export function PortalNavbar() {
         </nav>
 
         <div className="flex items-center gap-2.5 shrink-0">
+          <ThemeToggle className="hidden sm:inline-flex" />
           <a
             href="/report"
             onClick={(e) => {
@@ -365,6 +369,10 @@ export function PortalNavbar() {
 
       {mobileOpen && (
         <div className="lg:hidden border-t border-outline-variant bg-surface px-4 py-2 space-y-1">
+          <div className="sm:hidden flex items-center justify-between px-3 py-2">
+            <span className="font-label text-label-md text-on-surface-muted">Appearance</span>
+            <ThemeToggle showLabel />
+          </div>
           <a
             href="/browse"
             onClick={(e) => {

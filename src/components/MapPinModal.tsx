@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Info, Layers, MapPin, X } from 'lucide-react';
+import { RequiredMark } from './form/FormParts.tsx';
 import {
   LANDMARK_MAX,
   LANDMARK_MIN,
@@ -90,8 +91,7 @@ export function MapPinModal({ open, initial, onClose, onConfirm }: MapPinModalPr
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      style={{ backgroundColor: 'rgba(11, 25, 44, 0.55)' }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-scrim/60"
       role="dialog"
       aria-modal="true"
       aria-labelledby="map-modal-title"
@@ -99,7 +99,7 @@ export function MapPinModal({ open, initial, onClose, onConfirm }: MapPinModalPr
       <div className="bg-surface rounded-xl border border-outline-variant max-w-3xl w-full overflow-hidden max-h-[92vh] flex flex-col">
         <header className="px-6 py-4 border-b border-outline-variant flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <span className="w-9 h-9 rounded-md bg-primary text-on-primary flex items-center justify-center shrink-0">
+            <span className="w-9 h-9 rounded-md bg-brand text-on-brand flex items-center justify-center shrink-0">
               <MapPin className="w-4 h-4 text-accent" />
             </span>
             <div>
@@ -218,7 +218,8 @@ export function MapPinModal({ open, initial, onClose, onConfirm }: MapPinModalPr
                 <span className="font-label text-label-sm text-on-surface-muted">
                   {isOther ? (
                     <>
-                      Landmark or what&apos;s nearby <span className="text-lost">*</span>
+                      Landmark or what&apos;s nearby
+                      <RequiredMark />
                     </>
                   ) : (
                     'Specific Room or Landmark (optional)'
@@ -230,10 +231,17 @@ export function MapPinModal({ open, initial, onClose, onConfirm }: MapPinModalPr
                   value={landmark}
                   maxLength={LANDMARK_MAX}
                   required={isOther}
+                  aria-invalid={isOther && landmark.length > 0 && !landmarkOk ? true : undefined}
+                  aria-describedby={isOther ? 'map-landmark-hint' : undefined}
                   onChange={(e) => setLandmark(e.target.value)}
                   placeholder={isOther ? 'e.g., Parking area near the gazebo' : 'e.g., Near Room 304 / East Hallway'}
                   className="px-3 py-2 rounded bg-surface border border-outline-variant text-body-md text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/20"
                 />
+                {isOther && !landmarkOk && (
+                  <span id="map-landmark-hint" className="font-body text-body-sm text-danger">
+                    Describe the spot in {LANDMARK_MIN}–{LANDMARK_MAX} characters to confirm this location.
+                  </span>
+                )}
               </label>
             </div>
           </div>

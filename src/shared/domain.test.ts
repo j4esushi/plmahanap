@@ -81,10 +81,16 @@ test('accepts any valid email provider and rejects malformed addresses', () => {
     'user@outlook.com',
     'user@hotmail.com',
     'first.last+tag@school.edu.ph',
+    'student@proton.me',
+    'someone@icloud.com',
+    'dev@sub.mail.company.co.uk',
+    'name@my-school.education',
+    'o\'brien@example.org',
+    'user@example.xn--p1ai',
   ]) {
     assert.equal(isValidEmail(ok), true, ok);
   }
-  for (const bad of ['no-at-sign', 'a@b', '@gmail.com', 'juan@', 'juan@@gmail.com', 'ju an@gmail.com', '.juan@gmail.com', 'juan..x@gmail.com', `${'a'.repeat(65)}@gmail.com`]) {
+  for (const bad of ['no-at-sign', 'a@b', '@gmail.com', 'juan@', 'juan@@gmail.com', 'ju an@gmail.com', '.juan@gmail.com', 'juan..x@gmail.com', `${'a'.repeat(65)}@gmail.com`, 'juan@gmail', 'juan@gmail.c', 'juan@-gmail.com', 'juan@gmail-.com', 'juan@gmail..com', 'juan@gmail.com.', 'juan@gm_ail.com', 'juan@gmail.123', '<juan@gmail.com>']) {
     assert.equal(isValidEmail(bad), false, bad);
   }
   assert.equal(normalizeEmail('  Juan@Gmail.COM '), 'juan@gmail.com');

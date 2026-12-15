@@ -220,6 +220,10 @@ export const OTHER_SPOT_CODE = 'OTHER_SPOT';
 export const LANDMARK_MIN = 3;
 export const LANDMARK_MAX = 140;
 
+/** Item name (listing title) length limits, shared by the report form and the API. */
+export const ITEM_TITLE_MIN = 2;
+export const ITEM_TITLE_MAX = 50;
+
 /** True for the "Other spot on campus" location, which is described by a typed landmark. */
 export function isOtherSpot(building: string | null | undefined): boolean {
   return building === OTHER_SPOT_CODE;

@@ -59,7 +59,7 @@ function LegalLayout({ title, children }: { title: string; children: React.React
           </a>
         </p>
       </main>
-      <footer className="bg-primary text-on-primary">
+      <footer className="bg-brand text-on-brand">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-body-sm">
           <span className="opacity-85">PLMahanap · Independent student-built platform · Not officially affiliated with PLM.</span>
           <LegalLinks className="text-accent" />

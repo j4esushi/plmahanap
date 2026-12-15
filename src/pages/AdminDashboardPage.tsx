@@ -16,6 +16,8 @@ import { useAuth } from '../context/AuthContext.tsx';
 import { useRouter } from '../context/RouterContext.tsx';
 import { getBuildingByCodeOrName } from '../shared/domain.ts';
 import type { PlatformAnalytics, PublicItemDTO } from '../shared/filters.ts';
+import BrandLogo from '../components/BrandLogo.tsx';
+import ThemeToggle from '../components/ThemeToggle.tsx';
 
 interface ModerationReportDTO {
   id: string;
@@ -222,7 +224,7 @@ export function AdminDashboardPage() {
               }}
               className="flex flex-col gap-1 px-2 py-2 border-b border-outline-variant pb-4"
             >
-              <img src="/assets/images/plmahanap-logo.png" alt="PLMahanap" className="h-7 w-auto object-contain self-start" />
+              <BrandLogo className="h-7 w-auto self-start" />
               <span className="font-body text-body-sm text-on-surface-muted">Moderator Console</span>
             </a>
 
@@ -363,6 +365,7 @@ export function AdminDashboardPage() {
             <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-accent-container text-on-accent-container font-label text-label-sm">
               Moderator Mode
             </span>
+            <ThemeToggle />
             <button
               type="button"
               onClick={() => navigate('/browse')}

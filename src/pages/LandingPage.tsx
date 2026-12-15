@@ -26,6 +26,7 @@ import { useAuth } from '../context/AuthContext.tsx';
 import { useRouter } from '../context/RouterContext.tsx';
 import { PLM_BUILDINGS, getBuildingByCodeOrName, getDistinctLandmark, getDisplayFloor } from '../shared/domain.ts';
 import type { PublicItemDTO } from '../shared/filters.ts';
+import BrandLogo from '../components/BrandLogo.tsx';
 
 const CATEGORY_CARDS = [
   { name: 'IDs & Cards', slug: 'IDs & Cards', icon: IdCard },
@@ -94,25 +95,25 @@ export function LandingPage() {
 
       <main className="flex-1">
         {/* Hero Section */}
-        <section className="relative bg-primary text-on-primary border-b border-outline-variant overflow-hidden">
+        <section className="relative bg-brand text-on-brand border-b border-outline-variant overflow-hidden">
           <img
             src="/assets/images/plm-facade.png"
             alt="Pamantasan ng Lungsod ng Maynila main campus facade"
             className="absolute inset-0 w-full h-full object-cover object-center"
           />
-          <div className="absolute inset-0 bg-primary/85" />
+          <div className="absolute inset-0 bg-brand/85" />
           <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-16 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
             <div className="lg:col-span-7 flex flex-col gap-6">
-              <div className="inline-flex items-center gap-2 self-start px-3 py-1 rounded-full bg-on-primary/15 border border-on-primary/20 text-on-primary">
+              <div className="inline-flex items-center gap-2 self-start px-3 py-1 rounded-full bg-on-brand/15 border border-on-brand/20 text-on-brand">
                 <span className="w-2 h-2 rounded-full bg-accent" />
                 <span className="font-label text-label-md">
                   Independent Student-Built Platform · PLM Community
                 </span>
               </div>
-              <h1 className="font-display text-display-lg-mobile lg:text-display-lg text-on-primary text-balance">
+              <h1 className="font-display text-display-lg-mobile lg:text-display-lg text-on-brand text-balance">
                 A Campus That Cares, A Community That Shares.
               </h1>
-              <p className="font-body text-body-lg text-on-primary/90 text-pretty max-w-prose">
+              <p className="font-body text-body-lg text-on-brand/90 text-pretty max-w-prose">
                 Lost a Matte Black Aquaflask on GV 3rd Floor or found a PLM ID at the Lost &amp; Found Desk?
                 PLMahanap is a student-built platform helping the PLM community reunite belongings directly.
               </p>
@@ -426,11 +427,11 @@ export function LandingPage() {
       </main>
 
       {/* Public Footer */}
-      <footer className="bg-primary text-on-primary">
+      <footer className="bg-brand text-on-brand">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-1 md:grid-cols-4 gap-8">
           <div className="md:col-span-2 flex flex-col gap-3">
             <span className="inline-flex items-center px-3 py-1.5 rounded-lg bg-surface self-start">
-              <img src="/assets/images/plmahanap-logo.png" alt="PLMahanap" className="h-6 w-auto object-contain" />
+              <BrandLogo className="h-6 w-auto" />
             </span>
             <p className="font-body text-body-md opacity-90 max-w-md">
               &ldquo;A Campus That Cares, A Community That Shares.&rdquo; PLMahanap is an independent student-built
@@ -476,7 +477,7 @@ export function LandingPage() {
             <p className="font-body text-body-md opacity-85">Mon–Fri · 8:00 AM – 5:00 PM</p>
           </div>
         </div>
-        <div className="border-t border-on-primary/15 py-4 text-center px-4">
+        <div className="border-t border-on-brand/15 py-4 text-center px-4">
           <p className="font-body text-body-sm opacity-80">
             PLMahanap is an independent student-built platform and is not officially affiliated with Pamantasan ng Lungsod ng Maynila (PLM).
           </p>

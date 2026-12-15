@@ -2,6 +2,7 @@ import React, { Suspense, lazy, useEffect } from 'react';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { AuthProvider, useAuth } from './context/AuthContext.tsx';
 import { RouterProvider, useRouter } from './context/RouterContext.tsx';
+import { ThemeProvider } from './context/ThemeContext.tsx';
 import { resolvePageMeta, usePageMeta } from './hooks/usePageMeta.ts';
 import { BrowseFeedPage } from './pages/BrowseFeedPage.tsx';
 import { LandingPage } from './pages/LandingPage.tsx';
@@ -269,14 +270,16 @@ function AppRoutes() {
 
 export default function App() {
   return (
-    <RouterProvider>
-      <AuthProvider>
-        <ErrorBoundary>
-          <Suspense fallback={<PageLoading />}>
-            <AppRoutes />
-          </Suspense>
-        </ErrorBoundary>
-      </AuthProvider>
-    </RouterProvider>
+    <ThemeProvider>
+      <RouterProvider>
+        <AuthProvider>
+          <ErrorBoundary>
+            <Suspense fallback={<PageLoading />}>
+              <AppRoutes />
+            </Suspense>
+          </ErrorBoundary>
+        </AuthProvider>
+      </RouterProvider>
+    </ThemeProvider>
   );
 }

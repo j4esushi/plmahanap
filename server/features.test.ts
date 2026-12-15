@@ -608,6 +608,30 @@ test('open registration, Other category, validated locations and the lost-item m
     };
     assert.equal(lost.categoryOther, 'Water Bottle');
     assert.equal(lost.categoryLabel, 'Water Bottle');
+
+    // Item names are limited to 50 characters on create and when changed on edit.
+    const tooLongTitle = await owner.client.request('POST', '/api/items', {
+      ...baseLost,
+      title: 'x'.repeat(51),
+      category: 'Tumblers',
+      building: 'UAC',
+    });
+    assert.equal(tooLongTitle.status, 400, tooLongTitle.text);
+    assert.match(String(tooLongTitle.json?.error), /50 characters/);
+    const longEdit = await owner.client.request('PATCH', `/api/items/${lost.id}`, { title: 'y'.repeat(51) });
+    assert.equal(longEdit.status, 400, longEdit.text);
+    // A title saved before the limit existed can be kept unchanged while other fields are edited.
+    const legacyTitle = `Legacy title from before the limit ${suffix} ${'z'.repeat(20)}`;
+    assert.ok(legacyTitle.length > 50);
+    await db.prepare('UPDATE items SET title = ? WHERE id = ?').run(legacyTitle, lost.id);
+    const keepLegacy = await owner.client.request('PATCH', `/api/items/${lost.id}`, {
+      title: legacyTitle,
+      description: 'Silver steel bottle with a dent near the cap and a strap.',
+    });
+    assert.equal(keepLegacy.status, 200, keepLegacy.text);
+    assert.equal(((keepLegacy.json ?? {}).item as { title: string }).title, legacyTitle);
+    const fitted = await owner.client.request('PATCH', `/api/items/${lost.id}`, { title: `Steel Bottle ${suffix}` });
+    assert.equal(fitted.status, 200, fitted.text);
     assert.equal(lost.floor, null);
     assert.deepEqual([lost.pinX, lost.pinY], [33, 77]);
 

@@ -4,9 +4,13 @@ import { apiFetch } from '../api/client.ts';
 import { useAuth } from '../context/AuthContext.tsx';
 import { useRouter } from '../context/RouterContext.tsx';
 import { PLM_COLLEGES } from '../shared/domain.ts';
-import { isValidEmail } from '../shared/masking.ts';
+import { EMAIL_FORMAT_ERROR, isValidEmail } from '../shared/masking.ts';
+import { FieldError, RequiredLegend, RequiredMark } from '../components/form/FormParts.tsx';
+import { useFormValidation } from '../hooks/useFormValidation.ts';
 import { getPasswordIssues } from '../shared/password.ts';
 import { PasswordChecklist } from '../components/PasswordChecklist.tsx';
+import BrandLogo from '../components/BrandLogo.tsx';
+import ThemeToggle from '../components/ThemeToggle.tsx';
 import {
   clearRegistrationDraft,
   getDraftPassword,
@@ -62,7 +66,9 @@ export function RegisterPage() {
     return !q || c.label.toLowerCase().includes(q);
   });
 
-  const handleRegister = async (e: React.FormEvent) => {
+  const { errors, validate, handleChange, fieldProps } = useFormValidation();
+
+  const handleRegister = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError(null);
     const typedCollege = collegeQuery.trim().toLowerCase();
@@ -75,12 +81,32 @@ export function RegisterPage() {
           c.label.toLowerCase() === typedCollege
       )?.code ||
       '';
+    const passwordIssuesForForm = getPasswordIssues(password);
+    const formOk = validate(e.currentTarget, {
+      college: collegeQuery.trim()
+        ? matchedCollege
+          ? null
+          : 'Please choose your PLM college from the list.'
+        : 'Please choose your college.',
+      email: email.trim() && !isValidEmail(email) ? EMAIL_FORMAT_ERROR : null,
+      password:
+        password && passwordIssuesForForm.length
+          ? `Your password still needs: ${passwordIssuesForForm.join(', ').toLowerCase()}.`
+          : null,
+      confirmPassword: confirmPassword && confirmPassword !== password ? 'Passwords do not match.' : null,
+    });
+    if (!formOk) {
+      if (password) setPasswordTouched(true);
+      if (confirmPassword) setConfirmTouched(true);
+      setError('Please fix the highlighted fields below.');
+      return;
+    }
     if (!matchedCollege) {
       setError('Please choose your PLM college from the list.');
       return;
     }
     if (!isValidEmail(email)) {
-      setError('Please enter a valid email address (for example, name@gmail.com).');
+      setError(EMAIL_FORMAT_ERROR);
       return;
     }
     const passwordIssues = getPasswordIssues(password);
@@ -122,13 +148,13 @@ export function RegisterPage() {
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-background text-on-background">
       {/* Left Brand Panel */}
-      <aside className="relative lg:w-5/12 bg-primary text-on-primary p-8 lg:p-12 flex flex-col justify-between gap-8 overflow-hidden">
+      <aside className="relative lg:w-5/12 bg-brand text-on-brand p-8 lg:p-12 flex flex-col justify-between gap-8 overflow-hidden">
         <img
           src="/assets/images/plm-facade.png"
           alt="Pamantasan ng Lungsod ng Maynila main campus facade"
           className="absolute inset-0 w-full h-full object-cover object-center"
         />
-        <div className="absolute inset-0 bg-primary/85" />
+        <div className="absolute inset-0 bg-brand/85" />
         <a
           href="/"
           onClick={(e) => {
@@ -138,7 +164,7 @@ export function RegisterPage() {
           className="relative z-10 inline-flex items-center gap-3 self-start"
         >
           <span className="inline-flex items-center px-3 py-1.5 rounded-lg bg-surface">
-            <img src="/assets/images/plmahanap-logo.png" alt="PLMahanap" className="h-7 w-auto object-contain" />
+            <BrandLogo className="h-7 w-auto" />
           </span>
         </a>
 
@@ -155,7 +181,7 @@ export function RegisterPage() {
           </p>
         </div>
 
-        <div className="relative z-10 bg-primary/90 rounded-lg p-4 border border-on-primary/20 flex items-center gap-3 max-w-md">
+        <div className="relative z-10 bg-brand/90 rounded-lg p-4 border border-on-brand/20 flex items-center gap-3 max-w-md">
           <ShieldCheck className="w-5 h-5 text-accent shrink-0" />
           <p className="font-body text-body-sm opacity-90 text-balance">
             PLMahanap is an independent student-built platform and is not officially affiliated with Pamantasan ng Lungsod ng Maynila (PLM).
@@ -164,7 +190,8 @@ export function RegisterPage() {
       </aside>
 
       {/* Right Registration Card */}
-      <main className="flex-1 flex items-center justify-center p-6 sm:p-10 lg:p-16">
+      <main className="relative flex-1 flex items-center justify-center p-6 pt-16 sm:p-10 sm:pt-16 lg:p-16">
+        <ThemeToggle className="absolute top-4 right-4" />
         <div className="w-full max-w-md">
           <div className="bg-surface rounded-xl border border-outline-variant p-6 sm:p-8">
             <div role="tablist" aria-label="Authentication mode" className="grid grid-cols-2 gap-1 p-1 rounded-md bg-surface-muted mb-6">
@@ -189,7 +216,7 @@ export function RegisterPage() {
               </span>
             </div>
 
-            <form onSubmit={handleRegister} className="space-y-4">
+            <form onSubmit={handleRegister} onChange={handleChange} noValidate className="space-y-4">
               <div className="mb-2">
                 <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-found-container text-on-found-container font-label text-label-sm mb-2">
                   <BadgeCheck className="w-3.5 h-3.5" />
@@ -199,6 +226,7 @@ export function RegisterPage() {
                 <p className="font-body text-body-md text-on-surface-muted">
                   Register with your details and any email address you can access. You can use a nickname publicly.
                 </p>
+                <RequiredLegend className="mt-1" />
               </div>
 
               {isEditing && (
@@ -230,40 +258,60 @@ export function RegisterPage() {
               )}
 
               {error && (
-                <div className="rounded-lg border border-lost/30 bg-lost-container px-3.5 py-2.5 text-body-sm text-on-lost-container font-medium">
+                <div role="alert" className="rounded-lg border border-lost/30 bg-lost-container px-3.5 py-2.5 text-body-sm text-on-lost-container font-medium">
                   {error}
                 </div>
               )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <label className="flex flex-col gap-1.5">
-                  <span className="font-label text-label-md text-on-surface">Full Name (Private)</span>
+                  <span className="font-label text-label-md text-on-surface">
+                    Full Name (Private)
+                    <RequiredMark />
+                  </span>
                   <input
                     type="text"
+                    name="fullName"
+                    data-label="Full name"
+                    autoComplete="name"
                     required
+                    minLength={2}
+                    maxLength={120}
+                    {...fieldProps('fullName')}
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     placeholder="Maria Clara Santos"
                     className="w-full px-3.5 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface placeholder:text-on-surface-muted focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none"
                   />
+                  <FieldError id="fullName-error" message={errors.fullName} />
                 </label>
                 <label className="flex flex-col gap-1.5">
-                  <span className="font-label text-label-md text-on-surface">Public Nickname</span>
+                  <span className="font-label text-label-md text-on-surface">
+                    Public Nickname
+                    <RequiredMark />
+                  </span>
                   <input
                     type="text"
+                    name="nickname"
+                    data-label="Nickname"
+                    autoComplete="nickname"
                     required
+                    minLength={2}
                     maxLength={24}
+                    {...fieldProps('nickname')}
                     value={nickname}
                     onChange={(e) => setNickname(e.target.value)}
                     placeholder="Maki"
                     className="w-full px-3.5 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface placeholder:text-on-surface-muted focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none"
                   />
+                  <FieldError id="nickname-error" message={errors.nickname} />
                 </label>
               </div>
 
               <div className="flex flex-col gap-1.5 relative" ref={collegeWrapRef}>
                 <label htmlFor="reg-college-search" className="font-label text-label-md text-on-surface">
                   College
+                  <RequiredMark />
                 </label>
                 <div className="relative flex items-center">
                   <span aria-hidden="true" className="absolute left-3.5 text-on-surface-muted pointer-events-none">
@@ -271,6 +319,10 @@ export function RegisterPage() {
                   </span>
                   <input
                     id="reg-college-search"
+                    name="college"
+                    data-label="College"
+                    required
+                    {...fieldProps('college')}
                     type="text"
                     autoComplete="off"
                     value={collegeQuery}
@@ -293,6 +345,7 @@ export function RegisterPage() {
                   </button>
                 </div>
 
+                <FieldError id="college-error" message={errors.college} />
                 {collegeMenuOpen && (
                   <ul
                     role="listbox"
@@ -319,40 +372,53 @@ export function RegisterPage() {
               </div>
 
               <label className="flex flex-col gap-1.5">
-                <span className="font-label text-label-md text-on-surface">Email Address</span>
+                <span className="font-label text-label-md text-on-surface">
+                  Email Address
+                  <RequiredMark />
+                </span>
                 <div className="relative flex items-center">
                   <span aria-hidden="true" className="absolute left-3.5 text-on-surface-muted pointer-events-none">
                     <Mail className="w-4 h-4" />
                   </span>
                   <input
                     type="email"
+                    name="email"
+                    data-label="Email address"
                     required
                     autoComplete="email"
+                    inputMode="email"
                     maxLength={254}
+                    {...fieldProps('email', 'register-email-help')}
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="you@gmail.com"
                     className="w-full pl-10 pr-3.5 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface placeholder:text-on-surface-muted focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none"
                   />
                 </div>
-                <span className="font-body text-body-sm text-on-surface-muted">
+                <FieldError id="email-error" message={errors.email} />
+                <span id="register-email-help" className="font-body text-body-sm text-on-surface-muted">
                   We&rsquo;ll send a 6-digit code to confirm it&rsquo;s yours. Only you and moderators can see it.
                 </span>
               </label>
 
               <label className="flex flex-col gap-1.5">
-                <span className="font-label text-label-md text-on-surface">Password</span>
+                <span className="font-label text-label-md text-on-surface">
+                  Password
+                  <RequiredMark />
+                </span>
                 <div className="relative flex items-center">
                   <span aria-hidden="true" className="absolute left-3.5 text-on-surface-muted pointer-events-none">
                     <Lock className="w-4 h-4" />
                   </span>
                   <input
                     type={showPass ? 'text' : 'password'}
+                    name="password"
+                    data-label="Password"
                     required
                     minLength={8}
                     maxLength={128}
                     autoComplete="new-password"
-                    aria-describedby="register-password-rules"
+                    {...fieldProps('password', 'register-password-rules')}
                     value={password}
                     onChange={(e) => {
                       setPassword(e.target.value);
@@ -370,23 +436,30 @@ export function RegisterPage() {
                     {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
+                <FieldError id="password-error" message={errors.password} />
                 {(passwordTouched || password) && <PasswordChecklist id="register-password-rules" password={password} />}
               </label>
 
               <label className="flex flex-col gap-1.5">
-                <span className="font-label text-label-md text-on-surface">Confirm password</span>
+                <span className="font-label text-label-md text-on-surface">
+                  Confirm password
+                  <RequiredMark />
+                </span>
                 <div className="relative flex items-center">
                   <span aria-hidden="true" className="absolute left-3.5 text-on-surface-muted pointer-events-none">
                     <Lock className="w-4 h-4" />
                   </span>
                   <input
                     id="register-confirm-password"
+                    name="confirmPassword"
+                    data-label="Password confirmation"
+                    data-required-message="Please re-type your password to confirm it."
                     type={showPass ? 'text' : 'password'}
                     required
                     maxLength={128}
                     autoComplete="new-password"
-                    aria-invalid={confirmTouched && confirmPassword !== password}
-                    aria-describedby="register-confirm-hint"
+                    aria-invalid={Boolean(errors.confirmPassword) || (confirmTouched && Boolean(confirmPassword) && confirmPassword !== password) || undefined}
+                    aria-describedby={errors.confirmPassword ? 'confirmPassword-error' : 'register-confirm-hint'}
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     onBlur={() => setConfirmTouched(true)}
@@ -402,7 +475,8 @@ export function RegisterPage() {
                     {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
-                {(confirmTouched || confirmPassword.length >= password.length) && confirmPassword && (
+                <FieldError id="confirmPassword-error" message={errors.confirmPassword} />
+                {!errors.confirmPassword && (confirmTouched || confirmPassword.length >= password.length) && confirmPassword && (
                   <span
                     id="register-confirm-hint"
                     role="status"
@@ -416,12 +490,17 @@ export function RegisterPage() {
               <label className="flex items-start gap-2.5 p-3 rounded-lg bg-surface-muted border border-outline-variant cursor-pointer">
                 <input
                   type="checkbox"
+                  name="agreed"
+                  data-label="I agree to the Privacy Policy and Terms of Use"
+                  data-required-message="Please agree to the Privacy Policy and Terms of Use to create your account."
                   checked={agreed}
                   onChange={(e) => setAgreed(e.target.checked)}
                   required
+                  {...fieldProps('agreed')}
                   className="mt-0.5 rounded border-outline text-primary focus:ring-primary shrink-0"
                 />
                 <span className="font-body text-body-sm text-on-surface-muted">
+                  <RequiredMark />{' '}
                   I agree to the{' '}
                   <a href="/privacy" target="_blank" rel="noopener" className="font-medium text-primary underline">
                     Privacy Policy
@@ -436,6 +515,7 @@ export function RegisterPage() {
                   <span className="font-medium text-on-surface">permanently purged 7 days after a ticket is marked Returned</span>.
                 </span>
               </label>
+              <FieldError id="agreed-error" message={errors.agreed} />
 
               <button
                 type="submit"

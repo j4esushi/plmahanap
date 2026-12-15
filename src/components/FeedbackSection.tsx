@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { CheckCircle2, Loader2, MessageSquareHeart, Send } from 'lucide-react';
 import { apiFetch, ApiError } from '../api/client.ts';
 import { useAuth } from '../context/AuthContext.tsx';
+import { useFormValidation } from '../hooks/useFormValidation.ts';
+import { FieldError, RequiredLegend, RequiredMark } from './form/FormParts.tsx';
 
 const FEEDBACK_TYPES = [
   { value: 'bug', label: 'Bug Report' },
@@ -32,9 +34,12 @@ export function FeedbackSection(): React.JSX.Element {
   const [error, setError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const { errors, validate, handleChange, fieldProps } = useFormValidation();
+
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError(null);
+    if (!validate(e.currentTarget)) return;
     if (!kind) {
       setError('Please choose a feedback type.');
       return;
@@ -115,7 +120,8 @@ export function FeedbackSection(): React.JSX.Element {
               </button>
             </div>
           ) : (
-            <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
+            <form onSubmit={handleSubmit} onChange={handleChange} noValidate className="flex flex-col gap-4">
+              <RequiredLegend />
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <label className="flex flex-col gap-1.5">
                   <span className="font-label text-label-md text-on-surface">
@@ -140,21 +146,30 @@ export function FeedbackSection(): React.JSX.Element {
                     type="email"
                     name="email"
                     autoComplete="email"
+                    inputMode="email"
+                    data-label="Email"
                     maxLength={254}
+                    {...fieldProps('email')}
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="you@example.com"
                     className={fieldClass}
                   />
+                  <FieldError id="email-error" message={errors.email} />
                 </label>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <label className="flex flex-col gap-1.5">
-                  <span className="font-label text-label-md text-on-surface">Feedback Type</span>
+                  <span className="font-label text-label-md text-on-surface">
+                    Feedback Type
+                    <RequiredMark />
+                  </span>
                   <select
                     name="kind"
+                    data-label="Feedback type"
                     required
+                    {...fieldProps('kind')}
                     value={kind}
                     onChange={(e) => setKind(e.target.value)}
                     className={fieldClass}
@@ -168,13 +183,18 @@ export function FeedbackSection(): React.JSX.Element {
                       </option>
                     ))}
                   </select>
+                  <FieldError id="kind-error" message={errors.kind} />
                 </label>
                 <label className="flex flex-col gap-1.5">
-                  <span className="font-label text-label-md text-on-surface">Subject</span>
+                  <span className="font-label text-label-md text-on-surface">
+                    Subject
+                    <RequiredMark />
+                  </span>
                   <input
                     type="text"
                     name="subject"
                     required
+                    {...fieldProps('subject')}
                     minLength={3}
                     maxLength={SUBJECT_MAX}
                     value={subject}
@@ -182,14 +202,20 @@ export function FeedbackSection(): React.JSX.Element {
                     placeholder="A short summary"
                     className={fieldClass}
                   />
+                  <FieldError id="subject-error" message={errors.subject} />
                 </label>
               </div>
 
               <label className="flex flex-col gap-1.5">
-                <span className="font-label text-label-md text-on-surface">Message / Description</span>
+                <span className="font-label text-label-md text-on-surface">
+                  Message / Description
+                  <RequiredMark />
+                </span>
                 <textarea
                   name="message"
+                  data-label="Message"
                   required
+                  {...fieldProps('message', 'feedback-message-count')}
                   minLength={10}
                   maxLength={MESSAGE_MAX}
                   rows={5}
@@ -202,7 +228,8 @@ export function FeedbackSection(): React.JSX.Element {
                   }
                   className={`${fieldClass} resize-y min-h-[120px]`}
                 />
-                <span className="font-body text-body-sm text-on-surface-muted self-end">
+                <FieldError id="message-error" message={errors.message} />
+                <span id="feedback-message-count" className="font-body text-body-sm text-on-surface-muted self-end">
                   {message.length.toLocaleString()} / {MESSAGE_MAX.toLocaleString()}
                 </span>
               </label>

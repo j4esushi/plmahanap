@@ -6,6 +6,7 @@ import { useRouter } from '../context/RouterContext.tsx';
 import { DESK_LOCATIONS, getBuildingByCodeOrName, getDistinctLandmark, getDisplayFloor } from '../shared/domain.ts';
 import type { PublicItemDTO } from '../shared/filters.ts';
 import { isOver72HoursUnclaimed } from '../shared/masking.ts';
+import { RequiredLegend, RequiredMark } from '../components/form/FormParts.tsx';
 
 export function MyReportsPage() {
   const { navigate } = useRouter();
@@ -427,7 +428,7 @@ export function MyReportsPage() {
       {/* Update Custody to Lost & Found Desk Modal */}
       {custodyTarget && (
         <div
-          className="fixed inset-0 z-50 bg-primary/50 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-scrim/60 flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="custody-modal-title"
@@ -453,9 +454,14 @@ export function MyReportsPage() {
               </strong>{' '}
               with desk location, drop-off timestamp, and handover notes.
             </p>
+            <RequiredLegend />
             <label className="flex flex-col gap-1.5">
-              <span className="font-label text-label-md text-on-surface">Campus Drop-off Point</span>
+              <span className="font-label text-label-md text-on-surface">
+                Campus Drop-off Point
+                <RequiredMark />
+              </span>
               <select
+                required
                 value={deskLocation}
                 onChange={(e) => setDeskLocation(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface"
@@ -468,7 +474,9 @@ export function MyReportsPage() {
               </select>
             </label>
             <label className="flex flex-col gap-1.5">
-              <span className="font-label text-label-md text-on-surface">Drop-off Timestamp</span>
+              <span className="font-label text-label-md text-on-surface">
+                Drop-off Timestamp <span className="font-body text-body-sm text-on-surface-muted">(optional)</span>
+              </span>
               <input
                 type="text"
                 value={dropOffTime}
@@ -477,7 +485,9 @@ export function MyReportsPage() {
               />
             </label>
             <label className="flex flex-col gap-1.5">
-              <span className="font-label text-label-md text-on-surface">Handover Notes</span>
+              <span className="font-label text-label-md text-on-surface">
+                Handover Notes <span className="font-body text-body-sm text-on-surface-muted">(optional)</span>
+              </span>
               <textarea
                 rows={2}
                 value={handoverNotes}

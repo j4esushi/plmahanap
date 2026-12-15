@@ -91,6 +91,8 @@ import {
   isPinInsideBuilding,
   normalizeCategoryOther,
   type PlmBuilding,
+  ITEM_TITLE_MAX,
+  ITEM_TITLE_MIN,
 } from '../src/shared/domain.ts';
 import {
   CHAT_FLAG_CODE_PREFIX,
@@ -131,7 +133,6 @@ const FEEDBACK_KIND_LABELS: Record<string, string> = {
   general: 'General feedback',
 };
 
-const FEEDBACK_EMAIL_PATTERN = /^[^\s@<>()[\],;:"]+@[^\s@<>()[\],;:"]+\.[a-z]{2,}$/i;
 
 /**
  * Validates an item's category. "Other" requires the person to name the category (2–60 chars);
@@ -425,7 +426,7 @@ export function createApiRouter(): express.Router {
         return;
       }
       const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
-      if (email && (email.length > 254 || !FEEDBACK_EMAIL_PATTERN.test(email))) {
+      if (email && !isValidEmail(email)) {
         res.status(400).json({ error: 'Please enter a valid email address, or leave it blank.' });
         return;
       }
@@ -1797,8 +1798,8 @@ export function createApiRouter(): express.Router {
         res.status(400).json({ error: 'Report type must be lost or found.' });
         return;
       }
-      if (typeof title !== 'string' || title.trim().length < 2 || title.trim().length > 120) {
-        res.status(400).json({ error: 'Item name must be between 2 and 120 characters.' });
+      if (typeof title !== 'string' || title.trim().length < ITEM_TITLE_MIN || title.trim().length > ITEM_TITLE_MAX) {
+        res.status(400).json({ error: `Item name must be between ${ITEM_TITLE_MIN} and ${ITEM_TITLE_MAX} characters.` });
         return;
       }
       const categoryCheck = resolveItemCategory(category, categoryOther);
@@ -2240,8 +2241,16 @@ export function createApiRouter(): express.Router {
           return;
         }
 
-        const nextTitle =
-          typeof title === 'string' && title.trim().length >= 2 ? title.trim().slice(0, 120) : String(existing.title);
+        // Titles posted before the 50-character limit may be kept as they are; a changed title must fit it.
+        let nextTitle = String(existing.title);
+        if (typeof title === 'string' && title.trim() !== nextTitle) {
+          const cleanTitle = title.trim();
+          if (cleanTitle.length < ITEM_TITLE_MIN || cleanTitle.length > ITEM_TITLE_MAX) {
+            res.status(400).json({ error: `Item name must be between ${ITEM_TITLE_MIN} and ${ITEM_TITLE_MAX} characters.` });
+            return;
+          }
+          nextTitle = cleanTitle;
+        }
         const categoryCheck =
           category === undefined
             ? resolveItemCategory(

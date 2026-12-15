@@ -6,6 +6,11 @@ import { useRouter } from '../context/RouterContext.tsx';
 import { clearRegistrationDraft } from '../context/registrationDraft.ts';
 import { PasswordChecklist } from '../components/PasswordChecklist.tsx';
 import { getPasswordIssues } from '../shared/password.ts';
+import BrandLogo from '../components/BrandLogo.tsx';
+import ThemeToggle from '../components/ThemeToggle.tsx';
+import { FieldError, RequiredLegend, RequiredMark } from '../components/form/FormParts.tsx';
+import { useFormValidation } from '../hooks/useFormValidation.ts';
+import { EMAIL_FORMAT_ERROR, isValidEmail } from '../shared/masking.ts';
 
 export function VerifyEmailResetPage() {
   const { navigate, getParam, hash } = useRouter();
@@ -62,16 +67,20 @@ export function VerifyEmailResetPage() {
     }
   };
 
-  const handleVerifyOtp = async (e: React.FormEvent) => {
+  const otpForm = useFormValidation();
+  const resetForm = useFormValidation();
+
+  const handleVerifyOtp = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setOtpError(null);
     const code = digits.join('');
-    if (!otpEmail.trim()) {
-      setOtpError('Enter the email address you registered with.');
-      return;
-    }
-    if (code.length !== 6) {
-      setOtpError('Enter all 6 digits of your verification OTP.');
+    const ok = otpForm.validate(e.currentTarget, {
+      otp: code.length === 6 ? null : 'Enter all 6 digits of the verification code from your email.',
+    });
+    if (!ok) {
+      if (code.length !== 6 && (pendingVerifyEmail || isValidEmail(otpEmail))) {
+        document.getElementById(`otp-digit-${Math.min(code.length, 5)}`)?.focus();
+      }
       return;
     }
     setOtpSubmitting(true);
@@ -95,8 +104,8 @@ export function VerifyEmailResetPage() {
   const handleResendOtp = async () => {
     setOtpError(null);
     setOtpToast(null);
-    if (!otpEmail.trim()) {
-      setOtpError('Enter your email address first.');
+    if (!otpEmail.trim() || !isValidEmail(otpEmail)) {
+      otpForm.setFieldError('otpEmail', otpEmail.trim() ? EMAIL_FORMAT_ERROR : 'Enter your email address first.');
       return;
     }
     try {
@@ -119,6 +128,12 @@ export function VerifyEmailResetPage() {
   const handleSendResetCode = async () => {
     setResetError(null);
     setResetSentHint(null);
+    if (!resetEmail.trim() || !isValidEmail(resetEmail)) {
+      resetForm.setFieldError('resetEmail', resetEmail.trim() ? EMAIL_FORMAT_ERROR : 'Email address is required.');
+      document.getElementById('reset-email-input')?.focus();
+      return;
+    }
+    resetForm.setFieldError('resetEmail', null);
     try {
       const res = await apiFetch<{ message?: string; devOtp?: string }>('/api/auth/request-reset', {
         method: 'POST',
@@ -134,11 +149,17 @@ export function VerifyEmailResetPage() {
     }
   };
 
-  const handleResetPassword = async (e: React.FormEvent) => {
+  const handleResetPassword = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setResetError(null);
     setResetConfirm(false);
     const issues = getPasswordIssues(newPassword);
+    const ok = resetForm.validate(e.currentTarget, {
+      resetCode: resetCode && resetCode.length !== 6 ? 'The recovery code has 6 digits.' : null,
+      newPassword:
+        newPassword && issues.length ? `Your new password still needs: ${issues.join(', ').toLowerCase()}.` : null,
+    });
+    if (!ok) return;
     if (issues.length) {
       setResetError(`Your new password still needs: ${issues.join(', ').toLowerCase()}.`);
       return;
@@ -160,13 +181,13 @@ export function VerifyEmailResetPage() {
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-background text-on-background">
       {/* Left Brand Panel */}
-      <aside className="relative lg:w-5/12 bg-primary text-on-primary p-8 lg:p-12 flex flex-col justify-between gap-8 overflow-hidden">
+      <aside className="relative lg:w-5/12 bg-brand text-on-brand p-8 lg:p-12 flex flex-col justify-between gap-8 overflow-hidden">
         <img
           src="/assets/images/plm-facade.png"
           alt="Pamantasan ng Lungsod ng Maynila main campus facade"
           className="absolute inset-0 w-full h-full object-cover object-center"
         />
-        <div className="absolute inset-0 bg-primary/85" />
+        <div className="absolute inset-0 bg-brand/85" />
         <a
           href="/"
           onClick={(e) => {
@@ -176,7 +197,7 @@ export function VerifyEmailResetPage() {
           className="relative z-10 inline-flex items-center gap-3 self-start"
         >
           <span className="inline-flex items-center px-3 py-1.5 rounded-lg bg-surface">
-            <img src="/assets/images/plmahanap-logo.png" alt="PLMahanap" className="h-7 w-auto object-contain" />
+            <BrandLogo className="h-7 w-auto" />
           </span>
         </a>
 
@@ -193,7 +214,7 @@ export function VerifyEmailResetPage() {
           </p>
         </div>
 
-        <div className="relative z-10 bg-primary/90 rounded-lg p-4 border border-on-primary/20 flex items-center gap-3 max-w-md">
+        <div className="relative z-10 bg-brand/90 rounded-lg p-4 border border-on-brand/20 flex items-center gap-3 max-w-md">
           <ShieldCheck className="w-5 h-5 text-accent shrink-0" />
           <p className="font-body text-body-sm opacity-90 text-balance">
             PLMahanap never collects student numbers. Only your public nickname and college badge appear to peers.
@@ -202,7 +223,8 @@ export function VerifyEmailResetPage() {
       </aside>
 
       {/* Right Verification / Reset Card */}
-      <main className="flex-1 flex items-center justify-center p-6 sm:p-10 lg:p-16">
+      <main className="relative flex-1 flex items-center justify-center p-6 pt-16 sm:p-10 sm:pt-16 lg:p-16">
+        <ThemeToggle className="absolute top-4 right-4" />
         <div className="w-full max-w-md bg-surface rounded-xl border border-outline-variant p-6 sm:p-8">
           <div role="tablist" aria-label="Verification or password reset" className="grid grid-cols-2 gap-1 p-1 rounded-md bg-surface-muted mb-6">
             <button
@@ -234,7 +256,7 @@ export function VerifyEmailResetPage() {
           </div>
 
           {flow === 'otp' ? (
-            <form onSubmit={handleVerifyOtp} className="space-y-5">
+            <form onSubmit={handleVerifyOtp} onChange={otpForm.handleChange} noValidate className="space-y-5">
               <div>
                 <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-found-container text-on-found-container font-label text-label-sm mb-2">
                   <MailCheck className="w-3.5 h-3.5" />
@@ -248,19 +270,30 @@ export function VerifyEmailResetPage() {
                   </span>
                   . Enter it below to activate your account.
                 </p>
+                <RequiredLegend className="mt-1" />
               </div>
 
               {!pendingVerifyEmail && (
                 <label className="flex flex-col gap-1.5">
-                  <span className="font-label text-label-md text-on-surface">Registered Email Address</span>
+                  <span className="font-label text-label-md text-on-surface">
+                    Registered Email Address
+                    <RequiredMark />
+                  </span>
                   <input
                     type="email"
+                    name="otpEmail"
+                    data-label="Email address"
+                    autoComplete="email"
+                    inputMode="email"
+                    maxLength={254}
                     required
+                    {...otpForm.fieldProps('otpEmail')}
                     value={otpEmail}
                     onChange={(e) => setOtpEmail(e.target.value)}
                     placeholder="you@gmail.com"
-                    className="w-full px-3.5 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface"
+                    className="w-full px-3.5 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface placeholder:text-on-surface-muted focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none"
                   />
+                  <FieldError id="otpEmail-error" message={otpForm.errors.otpEmail} />
                 </label>
               )}
 
@@ -271,14 +304,17 @@ export function VerifyEmailResetPage() {
               )}
 
               {otpError && (
-                <div className="rounded-lg border border-lost/30 bg-lost-container px-3.5 py-2.5 text-body-sm text-on-lost-container font-medium">
+                <div role="alert" className="rounded-lg border border-lost/30 bg-lost-container px-3.5 py-2.5 text-body-sm text-on-lost-container font-medium">
                   {otpError}
                 </div>
               )}
 
               <div>
-                <label className="block font-label text-label-md text-on-surface mb-2">6-Digit OTP Code</label>
-                <div className="grid grid-cols-6 gap-2">
+                <p id="otp-label" className="block font-label text-label-md text-on-surface mb-2">
+                  6-Digit OTP Code
+                  <RequiredMark />
+                </p>
+                <div role="group" aria-labelledby="otp-label" className="grid grid-cols-6 gap-2">
                   {digits.map((d, idx) => (
                     <input
                       key={idx}
@@ -302,9 +338,14 @@ export function VerifyEmailResetPage() {
                         }
                       }}
                       aria-label={`Digit ${idx + 1}`}
+                      aria-invalid={otpForm.errors.otp && !d ? true : undefined}
+                      aria-describedby={otpForm.errors.otp ? 'otp-error' : undefined}
                       className="h-12 text-center font-mono text-title-lg rounded border border-outline-variant bg-surface text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none"
                     />
                   ))}
+                </div>
+                <div className="mt-2">
+                  <FieldError id="otp-error" message={digits.join('').length === 6 ? null : otpForm.errors.otp} />
                 </div>
                 <div className="flex items-center justify-between mt-2.5">
                   <span className="font-mono text-label-sm text-on-surface-muted">
@@ -339,7 +380,7 @@ export function VerifyEmailResetPage() {
               </div>
             </form>
           ) : (
-            <form onSubmit={handleResetPassword} className="space-y-4">
+            <form onSubmit={handleResetPassword} onChange={resetForm.handleChange} noValidate className="space-y-4">
               <div>
                 <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-accent/20 text-primary font-label text-label-sm mb-2">
                   <KeyRound className="w-3.5 h-3.5" />
@@ -349,24 +390,35 @@ export function VerifyEmailResetPage() {
                 <p className="font-body text-body-md text-on-surface-muted mt-1">
                   Enter your registered email address to receive a 6-digit recovery code and set a new password.
                 </p>
+                <RequiredLegend className="mt-1" />
               </div>
 
               {resetError && (
-                <div className="rounded-lg border border-lost/30 bg-lost-container px-3.5 py-2.5 text-body-sm text-on-lost-container font-medium">
+                <div role="alert" className="rounded-lg border border-lost/30 bg-lost-container px-3.5 py-2.5 text-body-sm text-on-lost-container font-medium">
                   {resetError}
                 </div>
               )}
 
               <label className="flex flex-col gap-1.5">
-                <span className="font-label text-label-md text-on-surface">Email Address</span>
+                <span className="font-label text-label-md text-on-surface">
+                  Email Address
+                  <RequiredMark />
+                </span>
                 <div className="flex gap-2">
                   <div className="relative flex-1 flex items-center">
                     <span aria-hidden="true" className="absolute left-3.5 text-on-surface-muted pointer-events-none">
                       <Mail className="w-4 h-4" />
                     </span>
                     <input
+                      id="reset-email-input"
                       type="email"
+                      name="resetEmail"
+                      data-label="Email address"
+                      autoComplete="email"
+                      inputMode="email"
+                      maxLength={254}
                       required
+                      {...resetForm.fieldProps('resetEmail')}
                       value={resetEmail}
                       onChange={(e) => setResetEmail(e.target.value)}
                       placeholder="you@gmail.com"
@@ -381,38 +433,53 @@ export function VerifyEmailResetPage() {
                     Send Code
                   </button>
                 </div>
+                <FieldError id="resetEmail-error" message={resetForm.errors.resetEmail} />
               </label>
 
               {resetSentHint && <p className="text-body-sm text-found font-medium">{resetSentHint}</p>}
 
               <div className="space-y-3 pt-1">
                 <label className="flex flex-col gap-1.5">
-                  <span className="font-label text-label-md text-on-surface">6-Digit Recovery Code</span>
+                  <span className="font-label text-label-md text-on-surface">
+                    6-Digit Recovery Code
+                    <RequiredMark />
+                  </span>
                   <input
                     type="text"
+                    name="resetCode"
+                    data-label="Recovery code"
                     inputMode="numeric"
+                    autoComplete="one-time-code"
                     maxLength={6}
                     required
+                    {...resetForm.fieldProps('resetCode')}
                     value={resetCode}
                     onChange={(e) => setResetCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                     placeholder="e.g. 482916"
                     className="w-full px-3.5 py-2.5 rounded bg-surface border border-outline-variant font-mono text-body-md text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none"
                   />
+                  <FieldError id="resetCode-error" message={resetForm.errors.resetCode} />
                 </label>
                 <label className="flex flex-col gap-1.5">
-                  <span className="font-label text-label-md text-on-surface">New Password</span>
+                  <span className="font-label text-label-md text-on-surface">
+                    New Password
+                    <RequiredMark />
+                  </span>
                   <input
                     type="password"
+                    name="newPassword"
+                    data-label="New password"
                     required
                     minLength={8}
                     maxLength={128}
                     autoComplete="new-password"
-                    aria-describedby="reset-password-rules"
+                    {...resetForm.fieldProps('newPassword', 'reset-password-rules')}
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     placeholder="Create a strong password"
                     className="w-full px-3.5 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none"
                   />
+                  <FieldError id="newPassword-error" message={resetForm.errors.newPassword} />
                 </label>
               </div>
               {newPassword && <PasswordChecklist id="reset-password-rules" password={newPassword} />}

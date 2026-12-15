@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* Dark mode follows the `dark` class on <html> (set by public/theme-init.js and ThemeContext). */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
   --color-primary: #0B192C;
   --color-on-primary: #FFFFFF;
@@ -38,6 +41,13 @@
   --color-on-returned: #FFFFFF;
   --color-returned-container: #E8EEF5;
   --color-on-returned-container: #0B192C;
+  /* Brand bands (hero, auth side panels, footers) stay navy in both themes. */
+  --color-brand: #0B192C;
+  --color-on-brand: #FFFFFF;
+  /* Backdrop behind modals. */
+  --color-scrim: #0B192C;
+  /* Required-field asterisk and field-level validation errors. */
+  --color-danger: #C81E1E;
 
   --radius-sm: 6px;
   --radius-DEFAULT: 8px;
@@ -142,6 +152,81 @@
   --ease-state-change: ease-out;
 }
 
+/*
+ * Dark theme: the same tokens with dark values, so every component that uses them adapts.
+ * Contrast pairs (text on surface, on-X on X) were picked to stay at or above WCAG AA.
+ */
+.dark {
+  color-scheme: dark;
+  --color-primary: #A9C7F5;
+  --color-on-primary: #0B192C;
+  --color-primary-hover: #C3D7F8;
+  --color-primary-container: #1D3150;
+  --color-on-primary-container: #DCE7F8;
+  --color-accent: #F2B93B;
+  --color-on-accent: #0B192C;
+  --color-accent-container: #3F300C;
+  --color-on-accent-container: #FDE8B4;
+  --color-background: #0A111E;
+  --color-on-background: #E6EAF1;
+  --color-surface: #111B2C;
+  --color-on-surface: #E6EAF1;
+  --color-surface-muted: #19253A;
+  --color-on-surface-muted: #A7B2C5;
+  --color-outline: #46546D;
+  --color-outline-variant: #2A374D;
+  --color-lost: #F28B8B;
+  --color-on-lost: #2B0A0A;
+  --color-lost-container: #3F1717;
+  --color-on-lost-container: #FECACA;
+  --color-found: #5FD78E;
+  --color-on-found: #052E16;
+  --color-found-container: #10301F;
+  --color-on-found-container: #BBF7D0;
+  --color-pending: #F6C453;
+  --color-on-pending: #2A1A03;
+  --color-pending-container: #3B2B0B;
+  --color-on-pending-container: #FDE68A;
+  --color-review: #9CC3FB;
+  --color-on-review: #0B1A3A;
+  --color-review-container: #162C52;
+  --color-on-review-container: #C7DCFE;
+  --color-returned: #C9D4E3;
+  --color-on-returned: #0B192C;
+  --color-returned-container: #1D3150;
+  --color-on-returned-container: #DCE7F8;
+  --color-brand: #0E2340;
+  --color-on-brand: #FFFFFF;
+  --color-scrim: #000000;
+  --color-danger: #FF8A8A;
+}
+
+html {
+  color-scheme: light;
+}
+
+html.dark {
+  color-scheme: dark;
+}
+
+/* Smooth colour change when the theme is switched (skipped for people who prefer reduced motion). */
+@media (prefers-reduced-motion: no-preference) {
+  html.theme-transition,
+  html.theme-transition *,
+  html.theme-transition *::before,
+  html.theme-transition *::after {
+    transition: background-color 200ms ease-out, border-color 200ms ease-out, color 200ms ease-out !important;
+  }
+}
+
+/* Fields flagged by form validation (aria-invalid) get a red border and ring in both themes. */
+input[aria-invalid='true'],
+select[aria-invalid='true'],
+textarea[aria-invalid='true'] {
+  border-color: var(--color-danger) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-danger) 22%, transparent);
+}
+
 @layer utilities {
   .rounded {
     border-radius: 8px;
@@ -173,7 +258,11 @@ select:not([multiple]):hover:not(:disabled) {
 select:not([multiple]):focus-visible {
   outline: none;
   border-color: var(--color-primary);
-  box-shadow: 0 0 0 3px rgb(11 25 44 / 0.18);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 22%, transparent);
+}
+
+.dark select:not([multiple]) {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23E6EAF1' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
 
 select:not([multiple]):disabled {
@@ -182,10 +271,17 @@ select:not([multiple]):disabled {
 }
 
 select option {
-  color: #0B192C;
-  background-color: #ffffff;
+  color: var(--color-on-surface);
+  background-color: var(--color-surface);
 }
 
 select option:disabled {
-  color: #94A3B8;
+  color: var(--color-on-surface-muted);
+}
+
+/* Native date/time picker icons follow the theme. */
+.dark input[type='date']::-webkit-calendar-picker-indicator,
+.dark input[type='datetime-local']::-webkit-calendar-picker-indicator,
+.dark input[type='time']::-webkit-calendar-picker-indicator {
+  filter: invert(0.9);
 }

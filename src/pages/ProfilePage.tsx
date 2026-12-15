@@ -6,6 +6,8 @@ import { PortalNavbar } from '../components/PortalNavbar.tsx';
 import { useAuth, type ClientUser } from '../context/AuthContext.tsx';
 import { useRouter } from '../context/RouterContext.tsx';
 import { DEFAULT_AVATAR_URL, PLM_COLLEGES, getCollegeByCode } from '../shared/domain.ts';
+import { FieldError, RequiredLegend, RequiredMark } from '../components/form/FormParts.tsx';
+import { useFormValidation } from '../hooks/useFormValidation.ts';
 
 export function ProfilePage() {
   const { user, setUserDirect, logout } = useAuth();
@@ -32,9 +34,19 @@ export function ProfilePage() {
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
-  const handleDeleteAccount = async (e: React.FormEvent) => {
+  const detailsForm = useFormValidation();
+  const deleteForm = useFormValidation();
+
+  const handleDeleteAccount = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setDeleteError(null);
+    if (
+      !deleteForm.validate(e.currentTarget, {
+        deleteConfirm: deleteConfirm && deleteConfirm !== 'DELETE' ? 'Type DELETE in capital letters to confirm.' : null,
+      })
+    ) {
+      return;
+    }
     if (deleteConfirm !== 'DELETE') {
       setDeleteError('Type DELETE in capital letters to confirm.');
       return;
@@ -215,7 +227,22 @@ export function ProfilePage() {
           </section>
 
           {/* Public Nickname & Account Details Form */}
-          <section className="bg-surface rounded-xl border border-outline-variant p-6 space-y-5">
+          <form
+            noValidate
+            onChange={detailsForm.handleChange}
+            onSubmit={(e) => {
+              e.preventDefault();
+              const typed = collegeSearch.trim().toLowerCase();
+              const collegeOk =
+                Boolean(selectedCollege) &&
+                PLM_COLLEGES.some((c) => c.code === selectedCollege && (!typed || c.label.toLowerCase() === typed || c.code.toLowerCase() === typed));
+              const ok = detailsForm.validate(e.currentTarget, {
+                college: collegeSearch.trim() && !collegeOk ? 'Please choose your PLM college from the list.' : null,
+              });
+              if (ok) void persistProfile();
+            }}
+            className="bg-surface rounded-xl border border-outline-variant p-6 space-y-5"
+          >
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <h3 className="font-headline text-headline-sm text-on-surface">Public nickname &amp; details</h3>
@@ -223,20 +250,30 @@ export function ProfilePage() {
                   Other students only see your nickname, college, and verified badge. Your legal name and email address are
                   visible only to you and platform moderators.
                 </p>
+                <RequiredLegend className="mt-1" />
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <label className="flex flex-col gap-1.5">
-                <span className="font-label text-label-md text-on-surface">Public Nickname</span>
+                <span className="font-label text-label-md text-on-surface">
+                  Public Nickname
+                  <RequiredMark />
+                </span>
                 <input
                   id="nickname-input"
+                  name="nickname"
+                  data-label="Nickname"
                   type="text"
+                  required
+                  minLength={2}
                   value={nickname}
                   maxLength={24}
+                  {...detailsForm.fieldProps('nickname')}
                   onChange={(e) => setNickname(e.target.value)}
                   className="px-3.5 py-2.5 rounded-lg bg-surface border border-outline-variant text-body-md text-on-surface focus:border-primary focus:ring-0"
                 />
+                <FieldError id="nickname-error" message={detailsForm.errors.nickname} />
                 <span className="font-body text-body-sm text-on-surface-muted">
                   Shown publicly instead of your legal name.
                 </span>
@@ -278,6 +315,7 @@ export function ProfilePage() {
               <div className="flex flex-col gap-1.5 relative" ref={collegeWrapRef}>
                 <label htmlFor="prof-college-search" className="font-label text-label-md text-on-surface">
                   College
+                  <RequiredMark />
                 </label>
                 <div className="relative flex items-center">
                   <span aria-hidden="true" className="absolute left-3.5 text-on-surface-muted pointer-events-none">
@@ -285,6 +323,10 @@ export function ProfilePage() {
                   </span>
                   <input
                     id="prof-college-search"
+                    name="college"
+                    data-label="College"
+                    required
+                    {...detailsForm.fieldProps('college')}
                     type="text"
                     autoComplete="off"
                     value={collegeSearch}
@@ -306,6 +348,7 @@ export function ProfilePage() {
                   </button>
                 </div>
 
+                <FieldError id="college-error" message={detailsForm.errors.college} />
                 {collegeListOpen && (
                   <ul
                     role="listbox"
@@ -332,8 +375,13 @@ export function ProfilePage() {
               </div>
 
               <label className="flex flex-col gap-1.5 sm:col-span-2">
-                <span className="font-label text-label-md text-on-surface">Preferred Pickup / Contact</span>
+                <span className="font-label text-label-md text-on-surface">
+                  Preferred Pickup / Contact
+                  <RequiredMark />
+                </span>
                 <select
+                  name="preferredContact"
+                  required
                   value={preferredContact}
                   onChange={(e) => setPreferredContact(e.target.value)}
                   className="px-3.5 py-2.5 rounded-lg bg-surface border border-outline-variant text-body-md text-on-surface"
@@ -346,15 +394,14 @@ export function ProfilePage() {
 
             <div className="flex justify-end">
               <button
-                type="button"
+                type="submit"
                 disabled={saving}
-                onClick={() => void persistProfile()}
                 className="px-5 py-2.5 rounded-lg bg-primary text-on-primary hover:bg-primary-hover font-label text-label-lg disabled:opacity-60"
               >
                 {saving ? 'Saving...' : savedLabel ? 'Changes Saved' : 'Save Changes'}
               </button>
             </div>
-          </section>
+          </form>
 
           {/* Verification & Public Badge */}
           <section className="bg-surface rounded-xl border border-outline-variant p-6 space-y-5">
@@ -479,28 +526,53 @@ export function ProfilePage() {
                 .
               </p>
             </div>
-            <form onSubmit={(e) => void handleDeleteAccount(e)} className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <form
+              onSubmit={(e) => void handleDeleteAccount(e)}
+              onChange={deleteForm.handleChange}
+              noValidate
+              className="grid grid-cols-1 sm:grid-cols-2 gap-3"
+            >
+              <RequiredLegend className="sm:col-span-2" />
               <label className="block">
-                <span className="font-label text-label-md text-on-surface">Your password</span>
+                <span className="font-label text-label-md text-on-surface">
+                  Your password
+                  <RequiredMark />
+                </span>
                 <input
                   type="password"
+                  name="deletePassword"
+                  data-label="Password"
                   autoComplete="current-password"
                   required
+                  {...deleteForm.fieldProps('deletePassword')}
                   value={deletePassword}
                   onChange={(e) => setDeletePassword(e.target.value)}
                   className="mt-1 w-full px-3.5 py-2 rounded border border-outline-variant bg-surface text-body-md text-on-surface"
                 />
+                <span className="block mt-1">
+                  <FieldError id="deletePassword-error" message={deleteForm.errors.deletePassword} />
+                </span>
               </label>
               <label className="block">
-                <span className="font-label text-label-md text-on-surface">Type DELETE to confirm</span>
+                <span className="font-label text-label-md text-on-surface">
+                  Type DELETE to confirm
+                  <RequiredMark />
+                </span>
                 <input
                   type="text"
+                  name="deleteConfirm"
+                  data-label="Confirmation"
+                  data-required-message="Type DELETE in capital letters to confirm."
                   autoComplete="off"
                   required
+                  {...deleteForm.fieldProps('deleteConfirm')}
                   value={deleteConfirm}
                   onChange={(e) => setDeleteConfirm(e.target.value)}
                   className="mt-1 w-full px-3.5 py-2 rounded border border-outline-variant bg-surface text-body-md text-on-surface"
                 />
+                <span className="block mt-1">
+                  <FieldError id="deleteConfirm-error" message={deleteForm.errors.deleteConfirm} />
+                </span>
               </label>
               {deleteError && (
                 <p role="alert" className="sm:col-span-2 font-body text-body-sm text-lost">
@@ -521,7 +593,7 @@ export function ProfilePage() {
         </main>
       </div>
 
-      <footer className="bg-primary text-on-primary py-5 px-4 sm:px-6 lg:px-8">
+      <footer className="bg-brand text-on-brand py-5 px-4 sm:px-6 lg:px-8">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-body-sm">
           <span>PLMahanap · Independent Student-Built Platform · Not officially affiliated with PLM.</span>
           <LegalLinks className="text-accent" />

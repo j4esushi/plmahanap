@@ -745,7 +745,7 @@ export function ItemDetailsPage({ ticketOrId }: ItemDetailsPageProps) {
         )}
       </main>
 
-      <footer className="bg-primary text-on-primary mt-12">
+      <footer className="bg-brand text-on-brand mt-12">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex flex-col items-center sm:items-start gap-1">
             <p className="font-body text-body-sm opacity-85">
@@ -788,7 +788,7 @@ export function ItemDetailsPage({ ticketOrId }: ItemDetailsPageProps) {
 
       {deskInfoOpen && (
         <div
-          className="fixed inset-0 z-50 bg-primary/40 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-scrim/60 flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="contact-modal-title"

@@ -7,6 +7,7 @@ import { useRouter } from '../context/RouterContext.tsx';
 import { ITEM_PLACEHOLDER_IMAGE_URL, SAFE_MEETUP_CHIPS } from '../shared/domain.ts';
 import { getClaimStatusLabel } from '../shared/claimStatus.ts';
 import { getInitials } from '../shared/masking.ts';
+import { RequiredLegend, RequiredMark } from '../components/form/FormParts.tsx';
 
 interface ThreadDTO {
   id: string;
@@ -774,7 +775,7 @@ export function MessagesPage() {
       {/* Flag Chat Modal */}
       {flagModalOpen && activeThread && (
         <div
-          className="fixed inset-0 z-50 bg-primary/50 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-scrim/60 flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
         >
@@ -796,9 +797,15 @@ export function MessagesPage() {
             <p className="font-body text-body-sm text-on-surface-muted">
               Moderators will review the conversation transcript with {activeThread.peerNickname} before taking account action.
             </p>
+            <RequiredLegend />
             <label className="flex flex-col gap-1.5">
-              <span className="font-label text-label-md text-on-surface">Reason</span>
+              <span className="font-label text-label-md text-on-surface">
+                Reason
+                <RequiredMark />
+              </span>
               <select
+                name="flagReason"
+                required
                 value={flagReason}
                 onChange={(e) => setFlagReason(e.target.value)}
                 className="px-3.5 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface"
@@ -809,9 +816,12 @@ export function MessagesPage() {
               </select>
             </label>
             <label className="flex flex-col gap-1.5">
-              <span className="font-label text-label-md text-on-surface">Additional Context</span>
+              <span className="font-label text-label-md text-on-surface">
+                Additional Context <span className="font-body text-body-sm text-on-surface-muted">(optional)</span>
+              </span>
               <textarea
                 rows={3}
+                maxLength={1000}
                 value={flagNotes}
                 onChange={(e) => setFlagNotes(e.target.value)}
                 placeholder="Describe what happened..."

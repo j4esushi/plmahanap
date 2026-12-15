@@ -3,6 +3,10 @@ import { ArrowLeft, BadgeCheck, Eye, EyeOff, Lock, Mail, ShieldCheck, X } from '
 import { ApiError, apiFetch } from '../api/client.ts';
 import { useAuth, type ClientUser } from '../context/AuthContext.tsx';
 import { useRouter } from '../context/RouterContext.tsx';
+import BrandLogo from '../components/BrandLogo.tsx';
+import ThemeToggle from '../components/ThemeToggle.tsx';
+import { FieldError, RequiredLegend, RequiredMark } from '../components/form/FormParts.tsx';
+import { useFormValidation } from '../hooks/useFormValidation.ts';
 
 export function LoginPage() {
   const { navigate } = useRouter();
@@ -17,10 +21,13 @@ export function LoginPage() {
   const [forgotOpen, setForgotOpen] = useState(false);
   const [resetEmail, setResetEmail] = useState('');
   const [resetStatus, setResetStatus] = useState<string | null>(null);
+  const loginForm = useFormValidation();
+  const resetForm = useFormValidation();
 
-  const handleLogin = async (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError(null);
+    if (!loginForm.validate(e.currentTarget)) return;
     setSubmitting(true);
     try {
       const res = await apiFetch<{ ok: boolean; user: ClientUser }>('/api/auth/login', {
@@ -63,13 +70,13 @@ export function LoginPage() {
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-background text-on-background">
       {/* Left Brand Panel */}
-      <aside className="relative lg:w-5/12 bg-primary text-on-primary p-8 lg:p-12 flex flex-col justify-between gap-8 overflow-hidden">
+      <aside className="relative lg:w-5/12 bg-brand text-on-brand p-8 lg:p-12 flex flex-col justify-between gap-8 overflow-hidden">
         <img
           src="/assets/images/plm-facade.png"
           alt="Pamantasan ng Lungsod ng Maynila main campus facade"
           className="absolute inset-0 w-full h-full object-cover object-center"
         />
-        <div className="absolute inset-0 bg-primary/85" />
+        <div className="absolute inset-0 bg-brand/85" />
         <a
           href="/"
           onClick={(e) => {
@@ -79,7 +86,7 @@ export function LoginPage() {
           className="relative z-10 inline-flex items-center gap-3 self-start"
         >
           <span className="inline-flex items-center px-3 py-1.5 rounded-lg bg-surface">
-            <img src="/assets/images/plmahanap-logo.png" alt="PLMahanap" className="h-7 w-auto object-contain" />
+            <BrandLogo className="h-7 w-auto" />
           </span>
         </a>
 
@@ -96,7 +103,7 @@ export function LoginPage() {
           </p>
         </div>
 
-        <div className="relative z-10 bg-primary/90 rounded-lg p-4 border border-on-primary/20 flex items-center gap-3 max-w-md">
+        <div className="relative z-10 bg-brand/90 rounded-lg p-4 border border-on-brand/20 flex items-center gap-3 max-w-md">
           <ShieldCheck className="w-5 h-5 text-accent shrink-0" />
           <p className="font-body text-body-sm opacity-90 text-balance">
             PLMahanap is an independent student-built platform and is not officially affiliated with Pamantasan ng Lungsod ng Maynila (PLM).
@@ -105,7 +112,8 @@ export function LoginPage() {
       </aside>
 
       {/* Right Auth Card */}
-      <main className="flex-1 flex items-center justify-center p-6 sm:p-10 lg:p-16">
+      <main className="relative flex-1 flex items-center justify-center p-6 pt-16 sm:p-10 sm:pt-16 lg:p-16">
+        <ThemeToggle className="absolute top-4 right-4" />
         <div className="w-full max-w-md bg-surface rounded-xl border border-outline-variant p-6 sm:p-8">
           <div role="tablist" aria-label="Authentication mode" className="grid grid-cols-2 gap-1 p-1 rounded-md bg-surface-muted mb-6">
             <span
@@ -129,7 +137,7 @@ export function LoginPage() {
             </a>
           </div>
 
-          <form onSubmit={handleLogin} className="space-y-4">
+          <form onSubmit={handleLogin} onChange={loginForm.handleChange} noValidate className="space-y-4">
             <div className="mb-2">
               <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-found-container text-on-found-container font-label text-label-sm mb-2">
                 <BadgeCheck className="w-3.5 h-3.5" />
@@ -139,29 +147,40 @@ export function LoginPage() {
               <p className="font-body text-body-md text-on-surface-muted">
                 Sign in with your verified email address.
               </p>
+              <RequiredLegend className="mt-1" />
             </div>
 
             {error && (
-              <div className="rounded-lg border border-lost/30 bg-lost-container px-3.5 py-2.5 text-body-sm text-on-lost-container font-medium">
+              <div role="alert" className="rounded-lg border border-lost/30 bg-lost-container px-3.5 py-2.5 text-body-sm text-on-lost-container font-medium">
                 {error}
               </div>
             )}
 
             <label className="flex flex-col gap-1.5">
-              <span className="font-label text-label-md text-on-surface">Email Address</span>
+              <span className="font-label text-label-md text-on-surface">
+                Email Address
+                <RequiredMark />
+              </span>
               <div className="relative flex items-center">
                 <span aria-hidden="true" className="absolute left-3.5 text-on-surface-muted pointer-events-none">
                   <Mail className="w-4 h-4" />
                 </span>
                 <input
                   type="email"
+                  name="email"
+                  data-label="Email address"
+                  autoComplete="email"
+                  inputMode="email"
+                  maxLength={254}
                   required
+                  {...loginForm.fieldProps('email')}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="you@gmail.com"
                   className="w-full pl-10 pr-3.5 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface placeholder:text-on-surface-muted focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none"
                 />
               </div>
+              <FieldError id="email-error" message={loginForm.errors.email} />
               <span className="font-body text-body-sm text-on-surface-muted">
                 Only verified accounts can view unblurred photos and claim items.
               </span>
@@ -169,7 +188,10 @@ export function LoginPage() {
 
             <label className="flex flex-col gap-1.5">
               <div className="flex items-center justify-between">
-                <span className="font-label text-label-md text-on-surface">Password</span>
+                <span className="font-label text-label-md text-on-surface">
+                  Password
+                  <RequiredMark />
+                </span>
                 <a
                   href="/verify-email?mode=reset"
                   onClick={(e) => {
@@ -187,7 +209,11 @@ export function LoginPage() {
                 </span>
                 <input
                   type={showPass ? 'text' : 'password'}
+                  name="password"
+                  data-label="Password"
+                  autoComplete="current-password"
                   required
+                  {...loginForm.fieldProps('password')}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter your password"
@@ -202,6 +228,7 @@ export function LoginPage() {
                   {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
+              <FieldError id="password-error" message={loginForm.errors.password} />
             </label>
 
             <label className="flex items-center gap-2 pt-1 cursor-pointer">
@@ -249,7 +276,7 @@ export function LoginPage() {
 
       {forgotOpen && (
         <div
-          className="fixed inset-0 z-50 bg-primary/40 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-scrim/60 flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="forgot-title"
@@ -257,8 +284,11 @@ export function LoginPage() {
           <form
             onSubmit={(e) => {
               e.preventDefault();
+              if (!resetForm.validate(e.currentTarget)) return;
               void handleRequestReset();
             }}
+            onChange={resetForm.handleChange}
+            noValidate
             className="bg-surface rounded-xl border border-outline-variant max-w-md w-full p-6 space-y-4"
           >
             <div className="flex items-center justify-between">
@@ -278,16 +308,30 @@ export function LoginPage() {
               Enter your registered email address and we will send a 6-digit password reset code.
             </p>
             {resetStatus && (
-              <p className="text-body-sm text-lost font-medium">{resetStatus}</p>
+              <p role="alert" className="text-body-sm text-lost font-medium">{resetStatus}</p>
             )}
-            <input
-              type="email"
-              required
-              value={resetEmail}
-              onChange={(e) => setResetEmail(e.target.value)}
-              placeholder="you@gmail.com"
-              className="w-full px-3.5 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface"
-            />
+            <label className="flex flex-col gap-1.5">
+              <span className="font-label text-label-md text-on-surface">
+                Email Address
+                <RequiredMark />
+              </span>
+              <input
+                type="email"
+                name="resetEmail"
+                data-label="Email address"
+                autoComplete="email"
+                inputMode="email"
+                maxLength={254}
+                required
+                {...resetForm.fieldProps('resetEmail')}
+                value={resetEmail}
+                onChange={(e) => setResetEmail(e.target.value)}
+                placeholder="you@gmail.com"
+                className="w-full px-3.5 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface placeholder:text-on-surface-muted focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none"
+              />
+              <FieldError id="resetEmail-error" message={resetForm.errors.resetEmail} />
+            </label>
+            <RequiredLegend />
             <div className="flex justify-end gap-2">
               <button
                 type="button"

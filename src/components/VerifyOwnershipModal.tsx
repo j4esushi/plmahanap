@@ -3,6 +3,8 @@ import { ImagePlus, Lock, MessageSquare, ShieldAlert, ShieldCheck, Unlock, X } f
 import { apiFetch, uploadImageFile } from '../api/client.ts';
 import { getBuildingByCodeOrName, getDisplayFloor } from '../shared/domain.ts';
 import type { PublicItemDTO } from '../shared/filters.ts';
+import { useFormValidation } from '../hooks/useFormValidation.ts';
+import { FieldError, RequiredLegend, RequiredMark } from './form/FormParts.tsx';
 
 interface VerifyOwnershipModalProps {
   open: boolean;
@@ -19,12 +21,14 @@ export function VerifyOwnershipModal({ open, item, onClose, onSubmitted }: Verif
   const [proofFile, setProofFile] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { errors, validate, handleChange, fieldProps } = useFormValidation();
 
   if (!open) return null;
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError(null);
+    if (!validate(e.currentTarget)) return;
     setSubmitting(true);
     try {
       let proofPhotoUrl: string | null = null;
@@ -51,8 +55,7 @@ export function VerifyOwnershipModal({ open, item, onClose, onSubmitted }: Verif
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      style={{ backgroundColor: 'rgba(11, 25, 44, 0.65)' }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-scrim/60"
       role="dialog"
       aria-modal="true"
       aria-labelledby="verify-modal-title"
@@ -60,7 +63,7 @@ export function VerifyOwnershipModal({ open, item, onClose, onSubmitted }: Verif
       <div className="bg-surface rounded-xl border border-outline-variant max-w-2xl w-full overflow-hidden max-h-[92vh] overflow-y-auto">
         <header className="px-6 py-4 border-b border-outline-variant flex items-center justify-between gap-4 bg-surface">
           <div className="flex items-center gap-3">
-            <span className="w-10 h-10 rounded-md bg-primary text-on-primary flex items-center justify-center shrink-0">
+            <span className="w-10 h-10 rounded-md bg-brand text-on-brand flex items-center justify-center shrink-0">
               <ShieldCheck className="w-5 h-5 text-accent" />
             </span>
             <div>
@@ -88,9 +91,10 @@ export function VerifyOwnershipModal({ open, item, onClose, onSubmitted }: Verif
           </button>
         </header>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-5">
+        <form onSubmit={handleSubmit} onChange={handleChange} noValidate className="p-6 space-y-5">
+          <RequiredLegend />
           {error && (
-            <div className="rounded-lg border border-lost/30 bg-lost-container px-4 py-2.5 text-body-sm text-on-lost-container font-medium">
+            <div role="alert" className="rounded-lg border border-lost/30 bg-lost-container px-4 py-2.5 text-body-sm text-on-lost-container font-medium">
               {error}
             </div>
           )}
@@ -107,31 +111,45 @@ export function VerifyOwnershipModal({ open, item, onClose, onSubmitted }: Verif
               <span className="font-label text-label-md text-on-accent-container flex items-center gap-1.5">
                 <Lock className="w-4 h-4" />
                 Finder&apos;s Security Question
+                <RequiredMark />
               </span>
               <span className="px-2 py-0.5 rounded-full bg-surface text-primary font-label text-label-sm">Required</span>
             </div>
-            <p className="font-title text-title-md text-on-surface">
+            <p id="security-question-text" className="font-title text-title-md text-on-surface">
               &ldquo;{item.securityQuestion || 'Describe an identifying detail not visible in the public photo.'}&rdquo;
             </p>
             <textarea
+              name="securityAnswer"
+              data-label="Your answer"
+              aria-label="Your answer to the finder's security question"
               required
+              minLength={3}
+              maxLength={1000}
               rows={2}
+              {...fieldProps('securityAnswer', 'security-question-text')}
               value={answer}
               onChange={(e) => setAnswer(e.target.value)}
               placeholder="e.g., It has a PLM Computer Science Society sticker near the base and my initials 'MCS' under the cap."
               className="w-full p-3 rounded bg-surface border border-outline-variant text-body-md text-on-surface placeholder:text-on-surface-muted focus:border-primary focus:ring-2 focus:ring-primary/20"
             />
+            <FieldError id="securityAnswer-error" message={errors.securityAnswer} />
           </section>
 
           <section className="space-y-2.5">
-            <span className="font-label text-label-md text-on-surface block">Proof-of-Ownership Checklist</span>
+            <span className="font-label text-label-md text-on-surface block">
+              Proof-of-Ownership Checklist
+              <RequiredMark />
+            </span>
             <div className="space-y-2 bg-surface-muted/60 rounded-lg p-4 border border-outline-variant">
               <label className="flex items-start gap-3 cursor-pointer">
                 <input
                   type="checkbox"
+                  name="ownershipChecklist"
+                  data-required-message="Please tick all three checklist statements to submit your claim."
                   checked={check1}
                   onChange={(e) => setCheck1(e.target.checked)}
                   required
+                  {...fieldProps('ownershipChecklist')}
                   className="mt-0.5 rounded border-outline text-primary focus:ring-primary"
                 />
                 <span className="font-body text-body-md text-on-surface">
@@ -141,9 +159,12 @@ export function VerifyOwnershipModal({ open, item, onClose, onSubmitted }: Verif
               <label className="flex items-start gap-3 cursor-pointer">
                 <input
                   type="checkbox"
+                  name="ownershipChecklist"
+                  data-required-message="Please tick all three checklist statements to submit your claim."
                   checked={check2}
                   onChange={(e) => setCheck2(e.target.checked)}
                   required
+                  {...fieldProps('ownershipChecklist')}
                   className="mt-0.5 rounded border-outline text-primary focus:ring-primary"
                 />
                 <span className="font-body text-body-md text-on-surface">
@@ -153,9 +174,12 @@ export function VerifyOwnershipModal({ open, item, onClose, onSubmitted }: Verif
               <label className="flex items-start gap-3 cursor-pointer">
                 <input
                   type="checkbox"
+                  name="ownershipChecklist"
+                  data-required-message="Please tick all three checklist statements to submit your claim."
                   checked={check3}
                   onChange={(e) => setCheck3(e.target.checked)}
                   required
+                  {...fieldProps('ownershipChecklist')}
                   className="mt-0.5 rounded border-outline text-primary focus:ring-primary"
                 />
                 <span className="font-body text-body-md text-on-surface">
@@ -163,11 +187,13 @@ export function VerifyOwnershipModal({ open, item, onClose, onSubmitted }: Verif
                 </span>
               </label>
             </div>
+            <FieldError id="ownershipChecklist-error" message={errors.ownershipChecklist} />
           </section>
 
           <section className="space-y-1.5">
             <span className="font-label text-label-md text-on-surface block">
-              Optional Photo Proof (e.g., old photo with item or receipt)
+              Photo Proof (e.g., old photo with item or receipt){' '}
+              <span className="font-body text-body-sm text-on-surface-muted">(optional)</span>
             </span>
             <label className="border border-dashed border-outline rounded-lg p-4 flex items-center justify-between gap-3 bg-surface-muted/40 hover:bg-surface-muted cursor-pointer transition-colors">
               <input

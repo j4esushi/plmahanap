@@ -32,9 +32,13 @@ import {
   getDistinctLandmark,
   getFloorOptions,
   hasExactPin,
+  ITEM_TITLE_MAX,
+  ITEM_TITLE_MIN,
 } from '../shared/domain.ts';
 import type { PublicItemDTO } from '../shared/filters.ts';
 import { maskPrintedIdName } from '../shared/masking.ts';
+import { CharCounter, FieldError, RequiredLegend, RequiredMark } from '../components/form/FormParts.tsx';
+import { useFormValidation } from '../hooks/useFormValidation.ts';
 
 function toLocalDateTimeInput(iso?: string): string {
   const parsed = iso ? new Date(iso) : new Date();
@@ -52,7 +56,11 @@ export function ReportItemPage() {
   const prefillQuery = getParam('q') || '';
 
   const [reportType, setReportType] = useState<'lost' | 'found'>(queryType);
-  const [title, setTitle] = useState(prefillQuery);
+  const [title, setTitle] = useState(prefillQuery.slice(0, ITEM_TITLE_MAX));
+  // A report posted before the 50-character limit keeps its title until the owner changes it.
+  const [legacyTitle, setLegacyTitle] = useState<string | null>(null);
+  const [titleLimitNotice, setTitleLimitNotice] = useState(false);
+  const { errors, validate, handleChange, fieldProps } = useFormValidation();
   const [category, setCategory] = useState<string>('Electronics');
   const [categoryOther, setCategoryOther] = useState('');
   const [idPrintedName, setIdPrintedName] = useState('');
@@ -102,6 +110,7 @@ export function ReportItemPage() {
         }
         setReportType(it.type);
         setTitle(it.title);
+        setLegacyTitle(it.title.length > ITEM_TITLE_MAX ? it.title : null);
         setCategory(it.category);
         setCategoryOther(it.categoryOther || '');
         const b = findBuilding(it.building);
@@ -175,6 +184,15 @@ export function ReportItemPage() {
       return;
     }
     setError(null);
+    const titleTooLong = title.trim().length > ITEM_TITLE_MAX && title !== legacyTitle;
+    if (
+      !validate(e.currentTarget as HTMLFormElement, {
+        title: titleTooLong ? `Item name can be at most ${ITEM_TITLE_MAX} characters.` : null,
+      })
+    ) {
+      setError('Please fix the highlighted fields below.');
+      return;
+    }
     if (!findBuilding(pinState.building)) {
       setError('Please choose the campus location where the item was lost or found.');
       return;
@@ -312,24 +330,30 @@ export function ReportItemPage() {
           ) : (
             <form
               onSubmit={handleSubmit}
+              onChange={handleChange}
+              noValidate
               className="bg-surface rounded-xl border border-outline-variant p-6 sm:p-8 space-y-6"
             >
-              <div>
+              <div className="space-y-1">
                 <h2 className="font-headline text-headline-md text-on-surface">Item report details</h2>
                 <p className="font-body text-body-md text-on-surface-muted">
                   Provide accurate details so the PLM community can identify and return the item.
                 </p>
+                <RequiredLegend />
               </div>
 
               {error && (
-                <div className="px-4 py-3 rounded-lg bg-lost-container text-on-lost-container font-body text-body-sm">
+                <div role="alert" className="px-4 py-3 rounded-lg bg-lost-container text-on-lost-container font-body text-body-sm">
                   {error}
                 </div>
               )}
 
               {/* Lost or Found Selection */}
               <div className="space-y-2">
-                <span className="font-label text-label-md text-on-surface block">Report Type</span>
+                <span className="font-label text-label-md text-on-surface block">
+                  Report Type
+                  <RequiredMark />
+                </span>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <label className={editId ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'}>
                     <input
@@ -375,21 +399,53 @@ export function ReportItemPage() {
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <label className="flex flex-col gap-1.5">
-                  <span className="font-label text-label-md text-on-surface">Item Name</span>
+                <div className="flex flex-col gap-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label htmlFor="item-title" className="font-label text-label-md text-on-surface">
+                      Item Name
+                      <RequiredMark />
+                    </label>
+                    <CharCounter id="item-title-count" length={title.length} max={ITEM_TITLE_MAX} />
+                  </div>
                   <input
+                    id="item-title"
+                    name="title"
                     type="text"
                     required
+                    minLength={ITEM_TITLE_MIN}
+                    data-label="Item name"
                     value={title}
-                    onChange={(e) => setTitle(e.target.value)}
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      // Typed or pasted text past the limit is cut off at 50 characters (handled here rather than
+                      // with maxLength so we can tell the user why). A longer title saved before the limit only shrinks.
+                      const limit = Math.max(ITEM_TITLE_MAX, Math.min(next.length, title.length));
+                      const clamped = next.length > limit ? next.slice(0, limit) : next;
+                      setTitleLimitNotice(clamped.length < next.length);
+                      setTitle(clamped);
+                    }}
                     placeholder="e.g., Blue Hydro Flask 32oz"
+                    {...fieldProps('title', 'item-title-count item-title-help')}
                     className="w-full px-3.5 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/20"
                   />
-                </label>
+                  <FieldError id="title-error" message={errors.title} />
+                  {!errors.title && (titleLimitNotice || (legacyTitle && title.length > ITEM_TITLE_MAX)) ? (
+                    <p id="item-title-help" className="font-body text-body-sm text-danger">
+                      {titleLimitNotice
+                        ? `Item name is limited to ${ITEM_TITLE_MAX} characters, so the extra text was not added.`
+                        : `This name is longer than the ${ITEM_TITLE_MAX}-character limit. You can keep it, but a changed name must be ${ITEM_TITLE_MAX} characters or fewer.`}
+                    </p>
+                  ) : null}
+                </div>
                 <label className="flex flex-col gap-1.5">
-                  <span className="font-label text-label-md text-on-surface">Category</span>
+                  <span className="font-label text-label-md text-on-surface">
+                    Category
+                    <RequiredMark />
+                  </span>
                   <select
                     id="cat-select"
+                    name="category"
+                    required
                     value={category}
                     onChange={(e) => {
                       setCategory(e.target.value);
@@ -410,10 +466,13 @@ export function ReportItemPage() {
               {category === OTHER_CATEGORY && (
                 <label className="flex flex-col gap-1.5">
                   <span className="font-label text-label-md text-on-surface">
-                    Please specify the item category. <span className="text-lost">*</span>
+                    Please specify the item category
+                    <RequiredMark />
                   </span>
                   <input
                     id="category-other-input"
+                    name="categoryOther"
+                    data-label="Item category"
                     type="text"
                     required
                     minLength={CATEGORY_OTHER_MIN}
@@ -421,8 +480,10 @@ export function ReportItemPage() {
                     value={categoryOther}
                     onChange={(e) => setCategoryOther(e.target.value)}
                     placeholder="e.g., Water Bottle, Umbrella, Calculator"
+                    {...fieldProps('categoryOther')}
                     className="w-full px-3.5 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/20"
                   />
+                  <FieldError id="categoryOther-error" message={errors.categoryOther} />
                 </label>
               )}
 
@@ -433,6 +494,7 @@ export function ReportItemPage() {
                     <label htmlFor="id-printed-name" className="font-label text-label-md text-on-surface flex items-center gap-1.5">
                       <IdCard className="w-4 h-4 text-primary" aria-hidden="true" />
                       <span>Name Printed on ID (Auto-Masked Publicly)</span>
+                      <span className="font-body text-body-sm text-on-surface-muted">(optional)</span>
                     </label>
                     <span className="px-2 py-0.5 rounded-full bg-surface border border-outline-variant font-mono text-label-sm text-primary">
                       Public preview: <strong>{maskPrintedIdName(idPrintedName, user?.college || 'CISTM')}</strong>
@@ -454,10 +516,16 @@ export function ReportItemPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <label className="flex flex-col gap-1.5">
-                  <span className="font-label text-label-md text-on-surface">Location within PLM</span>
+                  <span className="font-label text-label-md text-on-surface">
+                    Location within PLM
+                    <RequiredMark />
+                  </span>
                   <select
                     id="loc-select"
+                    name="building"
+                    data-label="Campus location"
                     required
+                    {...fieldProps('building')}
                     value={pinState.building}
                     onChange={(e) => handleBuildingSelect(e.target.value)}
                     className="w-full px-3.5 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/20"
@@ -471,26 +539,33 @@ export function ReportItemPage() {
                       </option>
                     ))}
                   </select>
+                  <FieldError id="building-error" message={errors.building} />
                 </label>
                 <label className="flex flex-col gap-1.5">
                   <span id="date-label" className="font-label text-label-md text-on-surface">
                     {isFound ? 'Date & Time Found' : 'Last Seen Date & Time'}
+                    <RequiredMark />
                   </span>
                   <input
                     id="date-input"
+                    name="eventAt"
+                    data-label="Date and time"
+                    required
+                    {...fieldProps('eventAt')}
                     type="datetime-local"
                     value={eventAt}
                     max={toLocalDateTimeInput()}
                     onChange={(e) => setEventAt(e.target.value)}
                     className="w-full px-3.5 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/20"
                   />
+                  <FieldError id="eventAt-error" message={errors.eventAt} />
                 </label>
               </div>
 
               {/* Map Pin Modal Trigger */}
               <div className="rounded-lg border border-outline-variant bg-surface-muted/60 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <span className="w-10 h-10 rounded-full bg-primary text-on-primary flex items-center justify-center shrink-0">
+                  <span className="w-10 h-10 rounded-full bg-brand text-on-brand flex items-center justify-center shrink-0">
                     <MapPin className="w-5 h-5 text-accent" aria-hidden="true" />
                   </span>
                   <div>
@@ -513,12 +588,16 @@ export function ReportItemPage() {
               {isOtherSpot && (
                 <label className="flex flex-col gap-1.5">
                   <span className="font-label text-label-md text-on-surface">
-                    Landmark or what&apos;s nearby <span className="text-lost">*</span>
+                    Landmark or what&apos;s nearby
+                    <RequiredMark />
                   </span>
                   <input
                     id="other-spot-landmark"
+                    name="landmark"
+                    data-label="Landmark"
                     type="text"
                     required
+                    {...fieldProps('landmark')}
                     minLength={LANDMARK_MIN}
                     maxLength={LANDMARK_MAX}
                     value={pinState.landmark}
@@ -526,6 +605,7 @@ export function ReportItemPage() {
                     placeholder="e.g., Parking area near the gazebo, Muralla gate"
                     className="w-full px-3.5 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/20"
                   />
+                  <FieldError id="landmark-error" message={errors.landmark} />
                   <span className="font-body text-body-sm text-on-surface-muted">
                     Not a listed building? No problem: describe the spot. Marking it on the map is optional.
                   </span>
@@ -533,15 +613,24 @@ export function ReportItemPage() {
               )}
 
               <label className="flex flex-col gap-1.5">
-                <span className="font-label text-label-md text-on-surface">Description &amp; Public Details</span>
+                <span className="font-label text-label-md text-on-surface">
+                  Description &amp; Public Details
+                  <RequiredMark />
+                </span>
                 <textarea
                   rows={3}
+                  name="description"
+                  data-label="Description"
                   required
+                  minLength={4}
+                  maxLength={2000}
+                  {...fieldProps('description')}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="Describe color, brand, room number, or general appearance..."
                   className="w-full p-3.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/20"
                 />
+                <FieldError id="description-error" message={errors.description} />
               </label>
 
               {/* Lost-Only: Distinguishing Details */}
@@ -549,7 +638,8 @@ export function ReportItemPage() {
                 <div className="space-y-2">
                   <label className="flex flex-col gap-1.5">
                     <span className="font-label text-label-md text-on-surface">
-                      Distinguishing Details (For Finder Verification)
+                      Distinguishing Details (For Finder Verification){' '}
+                      <span className="font-body text-body-sm text-on-surface-muted">(optional)</span>
                     </span>
                     <input
                       type="text"
@@ -569,7 +659,10 @@ export function ReportItemPage() {
               {isFound && (
                 <div className="space-y-6">
                   <div className="space-y-3">
-                    <span className="font-label text-label-md text-on-surface block">Item Custody</span>
+                    <span className="font-label text-label-md text-on-surface block">
+                      Item Custody
+                      <RequiredMark />
+                    </span>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <label className="cursor-pointer">
                         <input
@@ -616,8 +709,13 @@ export function ReportItemPage() {
                     {custody === 'surrendered' && (
                       <div className="pt-1">
                         <label className="flex flex-col gap-1.5">
-                          <span className="font-label text-label-md text-on-surface">Campus Drop-off Point</span>
+                          <span className="font-label text-label-md text-on-surface">
+                            Campus Drop-off Point
+                            <RequiredMark />
+                          </span>
                           <select
+                            name="deskLocation"
+                            required
                             value={deskLocation}
                             onChange={(e) => setDeskLocation(e.target.value)}
                             className="w-full px-3.5 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface"
@@ -638,7 +736,10 @@ export function ReportItemPage() {
                       <div className="flex items-center justify-between gap-2">
                         <label htmlFor="sec-question" className="font-label text-label-md text-on-surface flex items-center gap-1.5">
                           <ShieldAlert className="w-4 h-4 text-primary" aria-hidden="true" />
-                          <span>Hidden Verification Question (Anti-Scam)</span>
+                          <span>
+                            Hidden Verification Question (Anti-Scam)
+                            <RequiredMark />
+                          </span>
                         </label>
                         <span className="px-2 py-0.5 rounded-full bg-accent-container text-on-accent-container font-label text-label-sm">
                           Required for With Finder
@@ -646,13 +747,19 @@ export function ReportItemPage() {
                       </div>
                       <input
                         id="sec-question"
+                        name="securityQuestion"
+                        data-label="Verification question"
                         type="text"
                         required
+                        minLength={5}
+                        maxLength={240}
+                        {...fieldProps('securityQuestion')}
                         value={securityQuestion}
                         onChange={(e) => setSecurityQuestion(e.target.value)}
                         placeholder="e.g., What sticker is on the bottom of the tumbler?"
                         className="w-full px-3.5 py-2.5 rounded bg-surface border border-outline-variant text-body-md text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/20"
                       />
+                      <FieldError id="securityQuestion-error" message={errors.securityQuestion} />
                       <p className="font-body text-body-sm text-on-surface-muted">
                         Claimants must answer this in 1 attempt before unlocking direct messaging with you.
                       </p>
@@ -664,7 +771,10 @@ export function ReportItemPage() {
               {/* Image Upload Area with Privacy Blur Tool */}
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-label text-label-md text-on-surface">Item Photo &amp; Privacy Blur Tool</span>
+                  <span className="font-label text-label-md text-on-surface">
+                    Item Photo &amp; Privacy Blur Tool{' '}
+                    <span className="font-body text-body-sm text-on-surface-muted">(optional)</span>
+                  </span>
                   <label className="inline-flex items-center gap-2 cursor-pointer">
                     <input
                       id="privacy-blur-toggle"
@@ -745,7 +855,7 @@ export function ReportItemPage() {
 
       {submittedTicket && (
         <div
-          className="fixed inset-0 z-50 bg-primary/40 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-scrim/60 flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
         >
