@@ -248,12 +248,14 @@ export function PortalNavbar() {
             className={navLinkClass(pathname === '/notifications')}
           >
             <span>Notifications</span>
-            <span
-              id="sidebar-unread"
-              className="px-1.5 py-0.5 rounded-full bg-accent text-on-accent font-mono text-mono-sm leading-none"
-            >
-              {unreadNotificationsCount}
-            </span>
+            {unreadNotificationsCount > 0 && (
+              <span
+                id="sidebar-unread"
+                className="px-1.5 py-0.5 rounded-full bg-accent text-on-accent font-mono text-mono-sm leading-none"
+              >
+                {unreadNotificationsCount}
+              </span>
+            )}
           </a>
         </nav>
 
@@ -415,7 +417,7 @@ export function PortalNavbar() {
             }}
             className="block px-3 py-2 rounded font-label text-label-md text-on-surface hover:bg-surface-muted"
           >
-            Messages ({unreadMessagesCount})
+            Messages{unreadMessagesCount > 0 ? ` (${unreadMessagesCount})` : ''}
           </a>
           <a
             href="/notifications"
@@ -426,7 +428,7 @@ export function PortalNavbar() {
             }}
             className="block px-3 py-2 rounded font-label text-label-md text-on-surface hover:bg-surface-muted"
           >
-            Notifications ({unreadNotificationsCount})
+            Notifications{unreadNotificationsCount > 0 ? ` (${unreadNotificationsCount})` : ''}
           </a>
         </div>
       )}

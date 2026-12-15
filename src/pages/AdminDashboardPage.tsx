@@ -778,6 +778,13 @@ export function AdminDashboardPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-outline-variant">
+                      {filteredDropOffLogs.length === 0 && (
+                        <tr>
+                          <td colSpan={5} className="px-5 py-6 text-center font-body text-body-sm text-on-surface-muted">
+                            {itemFilter.trim() ? 'No items match this filter.' : 'No item reports yet. New reports will appear here.'}
+                          </td>
+                        </tr>
+                      )}
                       {filteredDropOffLogs.map((it) => (
                         <tr key={it.id}>
                           <td className="px-5 py-3.5">

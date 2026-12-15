@@ -294,6 +294,44 @@ export function LandingPage() {
                 Retry
               </button>
             </div>
+          ) : filteredRecent.length === 0 ? (
+            <div className="bg-surface rounded-lg border border-outline-variant p-8 flex flex-col items-center text-center gap-3">
+              <span className="w-12 h-12 rounded-full bg-primary-container text-on-primary-container inline-flex items-center justify-center">
+                <PackagePlus className="w-6 h-6" aria-hidden="true" />
+              </span>
+              <h3 className="font-headline text-headline-sm text-on-surface">
+                {items.length === 0 ? 'No reports yet' : 'No recent reports match these filters'}
+              </h3>
+              <p className="font-body text-body-md text-on-surface-muted max-w-md">
+                {items.length === 0
+                  ? 'Lost something or found an item on campus? Post it here and the PLM community can help reunite it with its owner.'
+                  : 'Try another building or switch between Found and Lost.'}
+              </p>
+              {items.length === 0 && (
+                <div className="flex flex-wrap justify-center gap-3 pt-1">
+                  <a
+                    href="/report?type=lost"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      navigate('/report?type=lost');
+                    }}
+                    className="px-4 py-2 rounded bg-primary text-on-primary font-label text-label-md hover:bg-primary-hover"
+                  >
+                    Report Lost Item
+                  </a>
+                  <a
+                    href="/report?type=found"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      navigate('/report?type=found');
+                    }}
+                    className="px-4 py-2 rounded bg-accent text-on-accent font-label text-label-md hover:opacity-90"
+                  >
+                    Report Found Item
+                  </a>
+                </div>
+              )}
+            </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 items-stretch">
               {filteredRecent.map((item) => (

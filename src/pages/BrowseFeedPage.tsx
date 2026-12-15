@@ -140,6 +140,13 @@ export function BrowseFeedPage() {
 
   const filtered = items;
 
+  const hasFilters =
+    searchQuery.trim() !== '' ||
+    building !== 'all' ||
+    custody !== 'all' ||
+    activeType !== 'all' ||
+    activeCat !== 'all';
+
   const resetFilters = () => {
     setSearchQuery('');
     setBuilding('all');
@@ -446,14 +453,29 @@ export function BrowseFeedPage() {
             <span className="w-12 h-12 rounded-full bg-primary-container text-on-primary-container inline-flex items-center justify-center">
               <SearchX className="w-6 h-6" />
             </span>
-            <h3 className="font-headline text-headline-sm text-on-surface">No matching items found yet</h3>
-            <p className="font-body text-body-md text-on-surface-muted">
-              Nothing matched{' '}
-              <strong className="text-on-surface">
-                {searchQuery.trim() ? `"${searchQuery.trim()}"` : 'your current filters'}
-              </strong>
-              . Post it as a Lost Item so finders on campus can notify you right away.
-            </p>
+            {hasFilters ? (
+              <>
+                <h3 className="font-headline text-headline-sm text-on-surface">No matching items found yet</h3>
+                <p className="font-body text-body-md text-on-surface-muted">
+                  Nothing matched{' '}
+                  <strong className="text-on-surface">
+                    {searchQuery.trim() ? `"${searchQuery.trim()}"` : 'your current filters'}
+                  </strong>
+                  . Post it as a Lost Item so finders on campus can notify you right away.
+                </p>
+              </>
+            ) : (
+              <>
+                <h3 className="font-headline text-headline-sm text-on-surface">
+                  {activeStatus === 'returned' ? 'No returned items yet' : 'No active reports right now'}
+                </h3>
+                <p className="font-body text-body-md text-on-surface-muted">
+                  {activeStatus === 'returned'
+                    ? 'Items appear here once they are safely returned to their owners.'
+                    : 'When someone on campus reports a lost or found item, it will appear here.'}
+                </p>
+              </>
+            )}
             <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
               <a
                 href={`/report?type=lost&q=${encodeURIComponent(searchQuery.trim())}`}
@@ -464,15 +486,29 @@ export function BrowseFeedPage() {
                 className="inline-flex items-center gap-2 px-5 py-2.5 rounded bg-accent text-on-accent font-label text-label-lg hover:opacity-90"
               >
                 <PlusCircle className="w-4 h-4" />
-                <span>+ Post This as a Lost Item</span>
+                <span>{hasFilters ? '+ Post This as a Lost Item' : 'Report Lost Item'}</span>
               </a>
-              <button
-                type="button"
-                onClick={resetFilters}
-                className="px-4 py-2.5 rounded border border-outline-variant bg-surface text-on-surface font-label text-label-md hover:bg-surface-muted"
-              >
-                Reset Filters
-              </button>
+              {!hasFilters && (
+                <a
+                  href="/report?type=found"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    navigate('/report?type=found');
+                  }}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded bg-primary text-on-primary font-label text-label-lg hover:bg-primary-hover"
+                >
+                  Report Found Item
+                </a>
+              )}
+              {hasFilters && (
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="px-4 py-2.5 rounded border border-outline-variant bg-surface text-on-surface font-label text-label-md hover:bg-surface-muted"
+                >
+                  Reset Filters
+                </button>
+              )}
             </div>
           </div>
         )}
